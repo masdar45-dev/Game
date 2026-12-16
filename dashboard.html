@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Game Controller Dashboard</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0b1120;
+      color: #e2e8f0;
+      padding: 20px;
+    }
+    .wrap { max-width: 960px; margin: 0 auto; }
+    .top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: #111827;
+      border: 1px solid #1e293b;
+      border-radius: 14px;
+      padding: 16px 20px;
+    }
+    .room-badge {
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: 3px;
+      color: #38bdf8;
+      background: #0f172a;
+      padding: 6px 14px;
+      border-radius: 10px;
+      border: 1px solid #1e293b;
+    }
+    .btn {
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .btn:hover { background: #334155; }
+    .url-box {
+      margin-top: 14px;
+      background: #111827;
+      border: 1px solid #1e293b;
+      border-radius: 14px;
+      padding: 16px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    code {
+      background: #0f172a;
+      padding: 6px 10px;
+      border-radius: 8px;
+      color: #7dd3fc;
+      word-break: break-all;
+      display: inline-block;
+      margin-top: 6px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 16px;
+      margin-top: 16px;
+    }
+    .card {
+      background: #111827;
+      border: 1px solid #1e293b;
+      border-radius: 14px;
+      padding: 16px;
+    }
+    .slots {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .slot {
+      background: #0f172a;
+      border: 1px dashed #334155;
+      border-radius: 10px;
+      padding: 12px;
+      min-height: 68px;
+    }
+    .slot.active { border-style: solid; }
+    .log-head { display: flex; justify-content: space-between; align-items: center; }
+    .log {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      background: #0f172a;
+      border-radius: 10px;
+      padding: 10px;
+      margin-top: 10px;
+      height: 250px;
+      overflow-y: auto;
+    }
+    .log-item { padding: 3px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.08); }
+    .muted { color: #94a3b8; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <div class="muted" id="connStatus">Menghubungkan ke server...</div>
+        <h2 style="margin: 4px 0 0;">Dashboard Kontroler Multi-HP</h2>
+      </div>
+      <div style="display: flex; align-items: center; gap: 10px;">
+        <span class="muted">Kode Room:</span>
+        <div class="room-badge" id="roomCode">----</div>
+        <button class="btn" id="newRoomBtn">Room Baru</button>
+      </div>
+    </div>
+
+    <div class="url-box">
+      <div style="flex: 1; min-width: 240px;">
+        <div class="muted">Buka tautan ini di HP (maks. 4 pemain):</div>
+        <code id="padUrl">Memuat tautan...</code>
+        <div style="margin-top: 10px;">
+          <button class="btn" id="copyBtn">Salin Tautan HP</button>
+        </div>
+      </div>
+      <div id="qrBox" style="background: #ffffff; padding: 8px; border-radius: 10px; display: none;"></div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h3 style="margin: 0;">Slot Pemain (<span id="playerCount">0</span>/4)</h3>
+        <div class="slots" id="slots"></div>
+      </div>
+
+      <div class="card">
+        <div class="log-head">
+          <h3 style="margin: 0;">Log Tombol Masuk</h3>
+          <button class="btn" id="clearBtn">Bersihkan</button>
+        </div>
+        <div class="log" id="log"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const urlParams = new URLSearchParams(location.search);
+    let activeRoom = (urlParams.get("room") || "").trim().toUpperCase();
+
+    const connStatus = document.getElementById("connStatus");
+    const roomCodeEl = document.getElementById("roomCode");
+    const padUrlEl = document.getElementById("padUrl");
+    const slotsEl = document.getElementById("slots");
+    const playerCountEl = document.getElementById("playerCount");
+    const logEl = document.getElementById("log");
+    const qrBox = document.getElementById("qrBox");
+
+    let ws;
+
+    function getPadLink(code) {
+      return `${location.origin}/pad?room=${encodeURIComponent(code)}`;
+    }
+
+    function renderQr(link) {
+      qrBox.innerHTML = "";
+      qrBox.style.display = "block";
+      const img = document.createElement("img");
+      img.width = 110;
+      img.height = 110;
+      img.alt = "QR Code Controller";
+      img.src = `https://api.qrserver.com/v1/create-qr-code/?size=110x110&data=${encodeURIComponent(link)}`;
+      img.onerror = () => {
+        qrBox.style.display = "none";
+      };
+      qrBox.appendChild(img);
+    }
+
+    function renderSlots(players = [], maxPlayers = 4) {
+      playerCountEl.textContent = players.length;
+      const bySlot = new Map(players.map((p) => [p.slot, p]));
+      let html = "";
+      for (let s = 1; s <= maxPlayers; s++) {
+        const p = bySlot.get(s);
+        if (p) {
+          html += `
+            <div class="slot active" style="border-color: ${p.color};">
+              <div style="font-weight: 700; color: ${p.color};">${p.id} • ${p.name}</div>
+              <div class="muted">Terhubung</div>
+            </div>
+          `;
+        } else {
+          html += `
+            <div class="slot">
+              <div class="muted">Slot ${s}</div>
+              <div class="muted">Menunggu HP...</div>
+            </div>
+          `;
+        }
+      }
+      slotsEl.innerHTML = html;
+    }
+
+    function addLog(text, color = "#e2e8f0") {
+      const div = document.createElement("div");
+      div.className = "log-item";
+      div.style.color = color;
+      div.textContent = `[${new Date().toLocaleTimeString()}] ${text}`;
+      logEl.prepend(div);
+      if (logEl.children.length > 200) {
+        logEl.removeChild(logEl.lastChild);
+      }
+    }
+
+    function connect(roomParam) {
+      if (ws) {
+        ws.onclose = null;
+        ws.close();
+      }
+      const wsProto = location.protocol === "https:" ? "wss:" : "ws:";
+      const qs = roomParam ? `&room=${encodeURIComponent(roomParam)}` : "";
+      ws = new WebSocket(`${wsProto}//${location.host}/?role=dashboard${qs}`);
+
+      ws.onopen = () => {
+        connStatus.textContent = "Terhubung ke server online";
+      };
+
+      ws.onclose = () => {
+        connStatus.textContent = "Koneksi terputus, mencoba menghubungkan ulang...";
+        setTimeout(() => connect(activeRoom), 1500);
+      };
+
+      ws.onmessage = (event) => {
+        const msg = JSON.parse(event.data);
+        if (msg.type === "room_init") {
+          activeRoom = msg.roomCode;
+          roomCodeEl.textContent = activeRoom;
+          const link = getPadLink(activeRoom);
+          padUrlEl.textContent = link;
+          renderQr(link);
+          renderSlots(msg.players, msg.maxPlayers || 4);
+          const nextUrl = new URL(location.href);
+          nextUrl.searchParams.set("room", activeRoom);
+          history.replaceState(null, "", nextUrl.toString());
+        } else if (msg.type === "players") {
+          renderSlots(msg.players, msg.maxPlayers || 4);
+        } else if (msg.type === "input") {
+          addLog(`${msg.playerId} (${msg.playerName}) → ${msg.button} [${msg.state}]`, msg.color || "#e2e8f0");
+        } else if (msg.type === "clear_log") {
+          logEl.innerHTML = "";
+        }
+      };
+    }
+
+    document.getElementById("newRoomBtn").addEventListener("click", () => {
+      activeRoom = "";
+      logEl.innerHTML = "";
+      connect("");
+    });
+
+    document.getElementById("copyBtn").addEventListener("click", async () => {
+      const link = padUrlEl.textContent;
+      try {
+        await navigator.clipboard.writeText(link);
+        addLog("Tautan HP disalin ke clipboard.", "#38bdf8");
+      } catch (_) {
+        addLog("Silakan salin tautan secara manual.", "#facc15");
+      }
+    });
+
+    document.getElementById("clearBtn").addEventListener("click", () => {
+      logEl.innerHTML = "";
+    });
+
+    renderSlots([], 4);
+    connect(activeRoom);
+  </script>
+</body>
+</html>
