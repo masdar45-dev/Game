@@ -193,5 +193,5 @@ wss.on("connection", (ws, req) => {
 });
 
 server.listen(PORT, "0.0.0.0", () => {
-  console.log(`Stickman Arcade Server running on port ${PORT}`);
+  console.log(`Stickman 3D Server running on port ${PORT}`);
 });
