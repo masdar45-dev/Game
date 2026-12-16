@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>HP Controller Pad</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0b1120;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    .app {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      height: 100%;
+      padding: 14px;
+    }
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      background: #111827;
+      border: 1px solid #1e293b;
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 13px;
+    }
+    .join-box {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    input {
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 13px;
+      touch-action: manipulation;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    .join-btn {
+      background: #0284c7;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      touch-action: manipulation;
+    }
+    .controls {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      margin: auto 0;
+      padding: 8px 4px;
+    }
+    .dpad {
+      display: grid;
+      grid-template-columns: repeat(3, 70px);
+      grid-template-rows: repeat(3, 70px);
+      gap: 8px;
+    }
+    .pad-btn {
+      border: 1px solid #334155;
+      border-radius: 14px;
+      background: #1e293b;
+      color: #f8fafc;
+      font-size: 18px;
+      font-weight: 800;
+      box-shadow: 0 4px 0 #020617;
+    }
+    .pad-btn.pressed {
+      background: #38bdf8;
+      color: #0b1120;
+      transform: translateY(2px);
+      box-shadow: 0 2px 0 #020617;
+    }
+    .actions {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .circle-btn {
+      width: 96px;
+      height: 96px;
+      border-radius: 50%;
+      font-size: 20px;
+    }
+    .btn-a { background: #16a34a; border-color: #22c55e; }
+    .btn-b { background: #d97706; border-color: #f59e0b; }
+    .empty { visibility: hidden; }
+    .badge {
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-weight: 700;
+      background: #1e293b;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="header">
+      <div>
+        <span class="badge" id="slotBadge">Menunggu</span>
+        <span id="statusText" style="margin-left: 6px; color: #94a3b8;">Masukkan kode room</span>
+      </div>
+      <form class="join-box" id="joinForm">
+        <input id="roomInput" type="text" maxlength="6" placeholder="ROOM" style="width: 78px; text-transform: uppercase;" />
+        <input id="nameInput" type="text" maxlength="14" placeholder="Nama" style="width: 96px;" />
+        <button class="join-btn" type="submit">Masuk</button>
+      </form>
+    </div>
+
+    <div class="controls">
+      <div class="dpad">
+        <div class="empty"></div>
+        <button class="pad-btn" data-btn="UP" type="button">▲</button>
+        <div class="empty"></div>
+        <button class="pad-btn" data-btn="LEFT" type="button">◀</button>
+        <div class="empty"></div>
+        <button class="pad-btn" data-btn="RIGHT" type="button">▶</button>
+        <div class="empty"></div>
+        <button class="pad-btn" data-btn="DOWN" type="button">▼</button>
+        <div class="empty"></div>
+      </div>
+
+      <div class="actions">
+        <button class="pad-btn circle-btn btn-a" data-btn="A" type="button">A</button>
+        <button class="pad-btn circle-btn btn-b" data-btn="B" type="button">B</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(location.search);
+    const roomInput = document.getElementById("roomInput");
+    const nameInput = document.getElementById("nameInput");
+    const slotBadge = document.getElementById("slotBadge");
+    const statusText = document.getElementById("statusText");
+
+    roomInput.value = (params.get("room") || "").trim().toUpperCase();
+    nameInput.value = (params.get("name") || "").trim();
+
+    let ws = null;
+    const activeButtons = new Set();
+
+    function sendInput(button, state) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "input", button, state }));
+      }
+    }
+
+    function connectPad() {
+      const room = roomInput.value.trim().toUpperCase();
+      const name = nameInput.value.trim();
+
+      if (!room) {
+        statusText.textContent = "Isi kode room terlebih dahulu.";
+        return;
+      }
+
+      if (ws) {
+        ws.onclose = null;
+        ws.close();
+      }
+
+      activeButtons.clear();
+      document.querySelectorAll(".pad-btn.pressed").forEach((b) => b.classList.remove("pressed"));
+
+      const wsProto = location.protocol === "https:" ? "wss:" : "ws:";
+      const qs = `role=pad&room=${encodeURIComponent(room)}&name=${encodeURIComponent(name)}`;
+      ws = new WebSocket(`${wsProto}//${location.host}/?${qs}`);
+      statusText.textContent = `Menghubungkan ke room ${room}...`;
+
+      ws.onmessage = (event) => {
+        const msg = JSON.parse(event.data);
+        if (msg.type === "welcome") {
+          slotBadge.textContent = `${msg.player.id} • ${msg.player.name}`;
+          slotBadge.style.background = msg.player.color;
+          slotBadge.style.color = "#0b1120";
+          statusText.textContent = `Terhubung ke room ${msg.roomCode}`;
+        } else if (msg.type === "error") {
+          slotBadge.textContent = "Gagal";
+          slotBadge.style.background = "#7f1d1d";
+          slotBadge.style.color = "#fecaca";
+          statusText.textContent = msg.message;
+        }
+      };
+
+      ws.onclose = (ev) => {
+        if (ev.code !== 4003 && ev.code !== 4004) {
+          statusText.textContent = "Terputus dari server.";
+        }
+      };
+    }
+
+    document.getElementById("joinForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      connectPad();
+    });
+
+    document.querySelectorAll(".pad-btn").forEach((btn) => {
+      const code = btn.dataset.btn;
+
+      btn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        btn.setPointerCapture(e.pointerId);
+        if (!activeButtons.has(code)) {
+          activeButtons.add(code);
+          btn.classList.add("pressed");
+          sendInput(code, "down");
+        }
+      });
+
+      const releaseBtn = (e) => {
+        e.preventDefault();
+        if (activeButtons.has(code)) {
+          activeButtons.delete(code);
+          btn.classList.remove("pressed");
+          sendInput(code, "up");
+        }
+      };
+
+      btn.addEventListener("pointerup", releaseBtn);
+      btn.addEventListener("pointercancel", releaseBtn);
+    });
+
+    if (roomInput.value) {
+      connectPad();
+    }
+  </script>
+</body>
+</html>
