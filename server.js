@@ -3,11 +3,13 @@ const fs = require("fs");
 const path = require("path");
 const { WebSocketServer } = require("ws");
 
-const PORT = process.env.PORT || 3000;
-const MAX_PLAYERS_PER_ROOM = 4;
-const PLAYER_COLORS = ["#ef4444", "#3b82f6", "#22c55e", "#eab308"];
+const PORT = process.env.PORT || 8080;
 
-// rooms: roomCode -> { code, dashboardWs: Set<WebSocket>, players: Map<WebSocket, { id, slot, name, color }> }
+const DASHBOARD_HTML = fs.readFileSync(path.join(__dirname, "dashboard.html"), "utf8");
+const PAD_HTML = fs.readFileSync(path.join(__dirname, "pad.html"), "utf8");
+const GAME_JS = fs.readFileSync(path.join(__dirname, "game.js"), "utf8");
+
+const COLORS = ["#38bdf8", "#4ade80", "#facc15", "#f472b6"];
 const rooms = new Map();
 
 function generateRoomCode() {
@@ -19,189 +21,177 @@ function generateRoomCode() {
   return rooms.has(code) ? generateRoomCode() : code;
 }
 
-function getOrCreateRoom(rawCode) {
-  const code = String(rawCode || "")
-    .trim()
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, "")
-    .slice(0, 6);
-  const finalCode = code || generateRoomCode();
-  if (!rooms.has(finalCode)) {
-    rooms.set(finalCode, {
-      code: finalCode,
-      dashboardWs: new Set(),
-      players: new Map()
-    });
+function createRoom(code) {
+  const room = {
+    code,
+    dashboards: new Set(),
+    players: new Map()
+  };
+  rooms.set(code, room);
+  return room;
+}
+
+function getPublicPlayers(room) {
+  return Array.from(room.players.values())
+    .sort((a, b) => a.slot - b.slot)
+    .map((p) => ({
+      id: p.id,
+      slot: p.slot,
+      name: p.name,
+      color: p.color
+    }));
+}
+
+function broadcastToDashboards(room, payload) {
+  const raw = JSON.stringify(payload);
+  for (const ws of room.dashboards) {
+    if (ws.readyState === 1) {
+      ws.send(raw);
+    }
   }
-  return rooms.get(finalCode);
 }
 
-function getUsedSlots(room) {
-  return new Set(Array.from(room.players.values()).map((p) => p.slot));
-}
-
-function pickFreeSlot(room) {
-  const used = getUsedSlots(room);
-  for (let i = 1; i <= MAX_PLAYERS_PER_ROOM; i++) {
-    if (!used.has(i)) return i;
+function nextFreeSlot(room) {
+  const used = new Set(Array.from(room.players.values()).map((p) => p.slot));
+  for (let s = 1; s <= 4; s++) {
+    if (!used.has(s)) return s;
   }
   return null;
 }
 
-function sendToRoomDashboards(room, payload) {
-  const msg = JSON.stringify(payload);
-  room.dashboardWs.forEach((client) => {
-    if (client.readyState === 1) {
-      client.send(msg);
-    }
-  });
-}
-
-function broadcastRoomPlayers(room) {
-  const list = Array.from(room.players.values()).sort((a, b) => a.slot - b.slot);
-  sendToRoomDashboards(room, {
-    type: "players",
-    roomCode: room.code,
-    players: list,
-    maxPlayers: MAX_PLAYERS_PER_ROOM
-  });
-}
-
-function cleanupRoomIfEmpty(room) {
-  if (room.dashboardWs.size === 0 && room.players.size === 0) {
-    rooms.delete(room.code);
-  }
-}
-
-function serveHtml(res, filename) {
-  const filePath = path.join(__dirname, filename);
-  fs.readFile(filePath, (err, content) => {
-    if (err) {
-      res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
-      res.end("Gagal memuat halaman.");
-      return;
-    }
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(content);
-  });
-}
-
 const server = http.createServer((req, res) => {
-  const parsedUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);
-  if (parsedUrl.pathname === "/health") {
+  const reqUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+
+  if (reqUrl.pathname === "/health") {
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
     res.end(JSON.stringify({ ok: true, rooms: rooms.size }));
     return;
   }
-  if (parsedUrl.pathname === "/pad") {
-    serveHtml(res, "pad.html");
+
+  if (reqUrl.pathname === "/pad") {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.end(PAD_HTML);
     return;
   }
-  serveHtml(res, "dashboard.html");
+
+  if (reqUrl.pathname === "/game.js") {
+    res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8" });
+    res.end(GAME_JS);
+    return;
+  }
+
+  res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+  res.end(DASHBOARD_HTML);
 });
 
 const wss = new WebSocketServer({ server });
 
 wss.on("connection", (ws, req) => {
-  const parsedUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);
-  const role = parsedUrl.searchParams.get("role") === "pad" ? "pad" : "dashboard";
-  const requestedRoom = parsedUrl.searchParams.get("room");
+  const reqUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+  const role = reqUrl.searchParams.get("role");
 
   if (role === "dashboard") {
-    const room = getOrCreateRoom(requestedRoom);
-    room.dashboardWs.add(ws);
+    let code = (reqUrl.searchParams.get("room") || "").trim().toUpperCase();
+    let room = code && rooms.get(code);
+    if (!room) {
+      code = generateRoomCode();
+      room = createRoom(code);
+    }
+
+    room.dashboards.add(ws);
     ws.send(
       JSON.stringify({
         type: "room_init",
         roomCode: room.code,
-        maxPlayers: MAX_PLAYERS_PER_ROOM,
-        players: Array.from(room.players.values()).sort((a, b) => a.slot - b.slot)
+        players: getPublicPlayers(room)
       })
     );
 
-    ws.on("message", (raw) => {
+    ws.on("close", () => {
+      room.dashboards.delete(ws);
+      if (room.dashboards.size === 0 && room.players.size === 0) {
+        rooms.delete(room.code);
+      }
+    });
+    return;
+  }
+
+  if (role === "pad") {
+    const code = (reqUrl.searchParams.get("room") || "").trim().toUpperCase();
+    const rawName = (reqUrl.searchParams.get("name") || "").trim();
+    const room = rooms.get(code);
+
+    if (!room) {
+      ws.send(JSON.stringify({ type: "error", message: `Room ${code || "-"} tidak ditemukan.` }));
+      ws.close(4004, "Room not found");
+      return;
+    }
+
+    const slot = nextFreeSlot(room);
+    if (!slot) {
+      ws.send(JSON.stringify({ type: "error", message: "Room sudah penuh (maks. 4 pemain)." }));
+      ws.close(4003, "Room full");
+      return;
+    }
+
+    const player = {
+      id: `P${slot}`,
+      slot,
+      name: rawName || `Player ${slot}`,
+      color: COLORS[slot - 1],
+      ws
+    };
+
+    room.players.set(player.id, player);
+
+    ws.send(
+      JSON.stringify({
+        type: "welcome",
+        roomCode: room.code,
+        player: {
+          id: player.id,
+          slot: player.slot,
+          name: player.name,
+          color: player.color
+        }
+      })
+    );
+
+    broadcastToDashboards(room, {
+      type: "players",
+      players: getPublicPlayers(room)
+    });
+
+    ws.on("message", (data) => {
       try {
-        const data = JSON.parse(raw.toString());
-        if (data.type === "clear_log") {
-          sendToRoomDashboards(room, { type: "clear_log" });
+        const msg = JSON.parse(String(data));
+        if (msg.type === "input" && msg.button && (msg.state === "down" || msg.state === "up")) {
+          broadcastToDashboards(room, {
+            type: "input",
+            playerId: player.id,
+            slot: player.slot,
+            name: player.name,
+            color: player.color,
+            button: String(msg.button).toUpperCase(),
+            state: msg.state
+          });
         }
       } catch (_) {}
     });
 
     ws.on("close", () => {
-      room.dashboardWs.delete(ws);
-      cleanupRoomIfEmpty(room);
-    });
-    return;
-  }
-
-  // Peran: HP Controller ("pad")
-  const cleanRoomCode = String(requestedRoom || "")
-    .trim()
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, "")
-    .slice(0, 6);
-
-  if (!cleanRoomCode || !rooms.has(cleanRoomCode)) {
-    ws.send(JSON.stringify({ type: "error", code: "ROOM_NOT_FOUND", message: "Kode room tidak ditemukan atau dashboard belum aktif." }));
-    ws.close(4004, "Room not found");
-    return;
-  }
-
-  const room = rooms.get(cleanRoomCode);
-  const slot = pickFreeSlot(room);
-  if (!slot) {
-    ws.send(JSON.stringify({ type: "error", code: "ROOM_FULL", message: `Room penuh (maksimal ${MAX_PLAYERS_PER_ROOM} HP).` }));
-    ws.close(4003, "Room full");
-    return;
-  }
-
-  const customName = String(parsedUrl.searchParams.get("name") || "")
-    .trim()
-    .replace(/[<>]/g, "")
-    .slice(0, 14);
-
-  const player = {
-    id: `P${slot}`,
-    slot,
-    name: customName || `Pemain ${slot}`,
-    color: PLAYER_COLORS[(slot - 1) % PLAYER_COLORS.length]
-  };
-
-  room.players.set(ws, player);
-  ws.send(JSON.stringify({ type: "welcome", roomCode: room.code, player }));
-  broadcastRoomPlayers(room);
-
-  ws.on("message", (raw) => {
-    try {
-      const data = JSON.parse(raw.toString());
-      if (data.type === "input" && data.button && (data.state === "down" || data.state === "up")) {
-        sendToRoomDashboards(room, {
-          type: "input",
-          roomCode: room.code,
-          playerId: player.id,
-          playerName: player.name,
-          color: player.color,
-          button: String(data.button).slice(0, 16),
-          state: data.state
-        });
-      } else if (data.type === "rename" && data.name) {
-        const nextName = String(data.name).trim().replace(/[<>]/g, "").slice(0, 14);
-        if (nextName) {
-          player.name = nextName;
-          broadcastRoomPlayers(room);
-        }
+      room.players.delete(player.id);
+      broadcastToDashboards(room, {
+        type: "players",
+        players: getPublicPlayers(room)
+      });
+      if (room.dashboards.size === 0 && room.players.size === 0) {
+        rooms.delete(room.code);
       }
-    } catch (_) {}
-  });
-
-  ws.on("close", () => {
-    room.players.delete(ws);
-    broadcastRoomPlayers(room);
-    cleanupRoomIfEmpty(room);
-  });
+    });
+  }
 });
 
 server.listen(PORT, "0.0.0.0", () => {
-  console.log(`Server berjalan pada port ${PORT}`);
+  console.log(`Stickman Arcade Server running on port ${PORT}`);
 });
