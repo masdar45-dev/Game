@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>HP Controller Pad</title>
+  <title>Race Pad - HP Controller</title>
   <style>
     * {
       box-sizing: border-box;
@@ -17,7 +17,7 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #0b1120;
+      background: #090d16;
       color: #f8fafc;
       font-family: system-ui, -apple-system, sans-serif;
     }
@@ -74,41 +74,59 @@
       margin: auto 0;
       padding: 8px 4px;
     }
-    .dpad {
-      display: grid;
-      grid-template-columns: repeat(3, 70px);
-      grid-template-rows: repeat(3, 70px);
-      gap: 8px;
+    .steer-group {
+      display: flex;
+      gap: 12px;
     }
-    .pad-btn {
+    .steer-btn {
+      width: 96px;
+      height: 112px;
+      border-radius: 18px;
       border: 1px solid #334155;
-      border-radius: 14px;
       background: #1e293b;
       color: #f8fafc;
-      font-size: 18px;
+      font-size: 20px;
       font-weight: 800;
-      box-shadow: 0 4px 0 #020617;
-    }
-    .pad-btn.pressed {
-      background: #38bdf8;
-      color: #0b1120;
-      transform: translateY(2px);
-      box-shadow: 0 2px 0 #020617;
-    }
-    .actions {
+      box-shadow: 0 5px 0 #020617;
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
     }
-    .circle-btn {
-      width: 96px;
-      height: 96px;
-      border-radius: 50%;
-      font-size: 20px;
+    .steer-btn.pressed {
+      background: #38bdf8;
+      color: #090d16;
+      transform: translateY(2px);
+      box-shadow: 0 3px 0 #020617;
     }
-    .btn-a { background: #16a34a; border-color: #22c55e; }
-    .btn-b { background: #d97706; border-color: #f59e0b; }
-    .empty { visibility: hidden; }
+    .pedal-group {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .pedal-btn {
+      width: 104px;
+      height: 86px;
+      border-radius: 16px;
+      border: 1px solid #334155;
+      color: #fff;
+      font-weight: 800;
+      box-shadow: 0 5px 0 #020617;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+    }
+    .pedal-btn.pressed {
+      transform: translateY(2px);
+      box-shadow: 0 3px 0 #020617;
+      filter: brightness(1.18);
+    }
+    .btn-turbo { background: #16a34a; border-color: #22c55e; }
+    .btn-brake { background: #d97706; border-color: #f59e0b; }
+    .sub-lbl { font-size: 11px; letter-spacing: 0.5px; opacity: 0.9; }
     .badge {
       padding: 3px 8px;
       border-radius: 999px;
@@ -132,21 +150,26 @@
     </div>
 
     <div class="controls">
-      <div class="dpad">
-        <div class="empty"></div>
-        <button class="pad-btn" data-btn="UP" type="button">▲</button>
-        <div class="empty"></div>
-        <button class="pad-btn" data-btn="LEFT" type="button">◀</button>
-        <div class="empty"></div>
-        <button class="pad-btn" data-btn="RIGHT" type="button">▶</button>
-        <div class="empty"></div>
-        <button class="pad-btn" data-btn="DOWN" type="button">▼</button>
-        <div class="empty"></div>
+      <div class="steer-group">
+        <button class="steer-btn" data-btn="LEFT" type="button">
+          <span>◀</span>
+          <span class="sub-lbl">KIRI</span>
+        </button>
+        <button class="steer-btn" data-btn="RIGHT" type="button">
+          <span>▶</span>
+          <span class="sub-lbl">KANAN</span>
+        </button>
       </div>
 
-      <div class="actions">
-        <button class="pad-btn circle-btn btn-a" data-btn="A" type="button">A</button>
-        <button class="pad-btn circle-btn btn-b" data-btn="B" type="button">B</button>
+      <div class="pedal-group">
+        <button class="pedal-btn btn-turbo" data-btn="A" type="button">
+          <span style="font-size: 16px;">TURBO</span>
+          <span class="sub-lbl">TOMBOL A</span>
+        </button>
+        <button class="pedal-btn btn-brake" data-btn="B" type="button">
+          <span style="font-size: 16px;">REM</span>
+          <span class="sub-lbl">TOMBOL B</span>
+        </button>
       </div>
     </div>
   </div>
@@ -185,7 +208,7 @@
       }
 
       activeButtons.clear();
-      document.querySelectorAll(".pad-btn.pressed").forEach((b) => b.classList.remove("pressed"));
+      document.querySelectorAll(".pressed").forEach((b) => b.classList.remove("pressed"));
 
       const wsProto = location.protocol === "https:" ? "wss:" : "ws:";
       const qs = `role=pad&room=${encodeURIComponent(room)}&name=${encodeURIComponent(name)}`;
@@ -197,7 +220,7 @@
         if (msg.type === "welcome") {
           slotBadge.textContent = `${msg.player.id} • ${msg.player.name}`;
           slotBadge.style.background = msg.player.color;
-          slotBadge.style.color = "#0b1120";
+          slotBadge.style.color = "#090d16";
           statusText.textContent = `Terhubung ke room ${msg.roomCode}`;
         } else if (msg.type === "error") {
           slotBadge.textContent = "Gagal";
@@ -219,7 +242,7 @@
       connectPad();
     });
 
-    document.querySelectorAll(".pad-btn").forEach((btn) => {
+    document.querySelectorAll("[data-btn]").forEach((btn) => {
       const code = btn.dataset.btn;
 
       btn.addEventListener("pointerdown", (e) => {
