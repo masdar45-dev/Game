@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Solo Dodger - HP Controller Dashboard</title>
+  <title>Astro Blaster - Solo HP Controller</title>
   <style>
     * { box-sizing: border-box; }
     body {
       margin: 0;
       font-family: system-ui, -apple-system, sans-serif;
-      background: #0b1120;
+      background: #070b14;
       color: #e2e8f0;
       padding: 16px;
     }
@@ -71,7 +71,7 @@
       width: 100%;
       aspect-ratio: 16 / 10;
       display: block;
-      background: #060b16;
+      background: #050811;
       border-radius: 10px;
       border: 1px solid #1e293b;
     }
@@ -104,7 +104,7 @@
       border: 1px dashed #334155;
       border-radius: 10px;
       padding: 10px;
-      min-height: 68px;
+      min-height: 70px;
     }
     .slot.active { border-style: solid; }
     .score-num { font-size: 18px; font-weight: 800; margin-top: 4px; }
@@ -115,7 +115,7 @@
       border-radius: 10px;
       padding: 8px;
       margin-top: 8px;
-      height: 140px;
+      height: 135px;
       overflow-y: auto;
     }
     .log-item { padding: 2px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.08); }
@@ -127,7 +127,7 @@
     <div class="top">
       <div>
         <div class="muted" id="connStatus">Menghubungkan ke server...</div>
-        <h2 style="margin: 2px 0 0;">Solo Dodger (Bisa 1–4 HP)</h2>
+        <h2 style="margin: 2px 0 0;">Astro Blaster (Solo Mode)</h2>
       </div>
       <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px;">
         <span class="muted">Room:</span>
@@ -141,9 +141,9 @@
       <div class="card">
         <div class="hud-bar">
           <div>
-            <strong>Kontrol HP:</strong> <span class="muted">D-Pad = Gerak • A = Dash • B = Blast</span>
+            <strong>HP Pad:</strong> <span class="muted">D-Pad = Gerak • Tahan/Tekan A = Tembak • B = Scatter Blast</span>
           </div>
-          <div id="bestScoreEl" style="font-weight: 700; color: #38bdf8;">Best Skor: 0</div>
+          <div id="waveStatus" style="font-weight: 700; color: #38bdf8;">Wave 1 • High Score: 0</div>
         </div>
         <canvas id="gameCanvas" width="800" height="500"></canvas>
       </div>
@@ -175,10 +175,9 @@
   </div>
 
   <script>
-    const CANVAS_W = 800;
-    const CANVAS_H = 500;
-    const PLAYER_R = 18;
-    const MAX_LIVES = 3;
+    const W = 800;
+    const H = 500;
+    const SHIP_R = 18;
 
     const urlParams = new URLSearchParams(location.search);
     let activeRoom = (urlParams.get("room") || "").trim().toUpperCase();
@@ -188,140 +187,148 @@
     const padUrlEl = document.getElementById("padUrl");
     const slotsEl = document.getElementById("slots");
     const playerCountEl = document.getElementById("playerCount");
-    const bestScoreEl = document.getElementById("bestScoreEl");
+    const waveStatusEl = document.getElementById("waveStatus");
     const logEl = document.getElementById("log");
     const qrBox = document.getElementById("qrBox");
     const canvas = document.getElementById("gameCanvas");
     const ctx = canvas.getContext("2d");
 
-    let bestScore = Number(localStorage.getItem("solo_dodger_best") || 0);
-    bestScoreEl.textContent = `Best Skor: ${bestScore}`;
+    let highScore = Number(localStorage.getItem("astro_blaster_high") || 0);
 
-    const players = new Map(); // playerId -> state
-    let hazards = []; // { x, y, vx, vy, r }
-    let stars = []; // { x, y, r }
-    let spawnTimer = 0;
-    let surviveAcc = 0;
+    const ships = new Map(); // playerId -> ship state
+    let bullets = [];      // { x, y, vx, vy, dmg, color }
+    let enemies = [];      // { x, y, vx, vy, r, hp, maxHp, isBoss, shootTimer }
+    let pickups = [];      // { x, y, vy, type } ("rapid" | "heal")
+    let starsBg = Array.from({ length: 45 }, () => ({
+      x: Math.random() * W,
+      y: Math.random() * H,
+      s: 1 + Math.random() * 2,
+      v: 25 + Math.random() * 55
+    }));
+
+    let wave = 1;
+    let waveKills = 0;
+    let spawnTimer = 0.5;
     let gameOver = false;
     let ws = null;
 
-    function makePlayerState(p, idx = 0) {
-      const startX = CANVAS_W * (0.25 + (idx % 4) * 0.16);
-      const startY = CANVAS_H * 0.65;
+    function updateHudText() {
+      waveStatusEl.textContent = `Wave ${wave} • High Score: ${highScore}`;
+    }
+
+    function makeShip(p, idx = 0) {
       return {
         id: p.id,
         slot: p.slot,
         name: p.name,
         color: p.color,
-        x: startX,
-        y: startY,
+        x: W * (0.35 + (idx % 4) * 0.1),
+        y: H * 0.82,
         vx: 0,
         vy: 0,
-        lives: MAX_LIVES,
+        hp: 4,
+        maxHp: 4,
         score: 0,
-        invuln: 0,
-        dashCd: 0,
+        fireCd: 0,
         blastCd: 0,
-        blastWave: 0,
+        rapidTimer: 0,
+        invuln: 0,
         keys: new Set()
       };
     }
 
-    function spawnHazard() {
-      const fromTop = Math.random() < 0.72;
-      const r = 11 + Math.random() * 8;
-      if (fromTop) {
-        hazards.push({
-          x: 30 + Math.random() * (CANVAS_W - 60),
-          y: -r,
-          vx: (Math.random() - 0.5) * 140,
-          vy: 140 + Math.random() * 130,
-          r
-        });
-      } else {
-        const left = Math.random() < 0.5;
-        hazards.push({
-          x: left ? -r : CANVAS_W + r,
-          y: 30 + Math.random() * (CANVAS_H * 0.65),
-          vx: left ? (130 + Math.random() * 110) : -(130 + Math.random() * 110),
-          vy: 40 + Math.random() * 90,
-          r
+    function spawnWaveEnemies() {
+      const isBossWave = wave % 3 === 0;
+      if (isBossWave) {
+        enemies.push({
+          x: W / 2,
+          y: 80,
+          vx: 110 + wave * 8,
+          vy: 0,
+          r: 36,
+          hp: 35 + wave * 12,
+          maxHp: 35 + wave * 12,
+          isBoss: true,
+          shootTimer: 1.1
         });
       }
-    }
-
-    function ensureStars() {
-      while (stars.length < 3) {
-        stars.push({
-          x: 40 + Math.random() * (CANVAS_W - 80),
-          y: 50 + Math.random() * (CANVAS_H - 90),
-          r: 9
+      const count = isBossWave ? 2 : Math.min(8, 3 + wave);
+      for (let i = 0; i < count; i++) {
+        enemies.push({
+          x: 60 + Math.random() * (W - 120),
+          y: -25 - i * 35,
+          vx: (Math.random() - 0.5) * 90,
+          vy: 65 + Math.random() * 45 + wave * 5,
+          r: 16,
+          hp: 10 + wave * 2,
+          maxHp: 10 + wave * 2,
+          isBoss: false,
+          shootTimer: 1.4 + Math.random() * 1.4
         });
       }
     }
 
     function resetGame() {
       gameOver = false;
-      hazards = [];
-      stars = [];
-      spawnTimer = 0.4;
-      surviveAcc = 0;
-      ensureStars();
+      wave = 1;
+      waveKills = 0;
+      spawnTimer = 0.6;
+      bullets = [];
+      enemies = [];
+      pickups = [];
 
       let idx = 0;
-      for (const p of players.values()) {
-        const fresh = makePlayerState(p, idx++);
-        fresh.keys = p.keys;
-        players.set(p.id, fresh);
+      for (const s of ships.values()) {
+        const fresh = makeShip(s, idx++);
+        fresh.keys = s.keys;
+        ships.set(s.id, fresh);
       }
-      for (let i = 0; i < 4; i++) spawnHazard();
+
+      if (ships.size > 0) spawnWaveEnemies();
+      updateHudText();
       renderSlots();
     }
 
     function syncPlayers(list = []) {
       const ids = new Set(list.map((p) => p.id));
-      for (const id of Array.from(players.keys())) {
-        if (!ids.has(id)) players.delete(id);
+      for (const id of Array.from(ships.keys())) {
+        if (!ids.has(id)) ships.delete(id);
       }
-
       list.forEach((p, idx) => {
-        if (!players.has(p.id)) {
-          players.set(p.id, makePlayerState(p, idx));
+        if (!ships.has(p.id)) {
+          ships.set(p.id, makeShip(p, idx));
         } else {
-          const cur = players.get(p.id);
+          const cur = ships.get(p.id);
           cur.name = p.name;
           cur.color = p.color;
           cur.slot = p.slot;
         }
       });
-
-      if (players.size > 0 && gameOver) {
-        resetGame();
-      } else {
-        renderSlots();
+      if (ships.size > 0 && enemies.length === 0 && !gameOver) {
+        spawnWaveEnemies();
       }
+      renderSlots();
     }
 
     function renderSlots() {
-      const list = Array.from(players.values()).sort((a, b) => a.slot - b.slot);
+      const list = Array.from(ships.values()).sort((a, b) => a.slot - b.slot);
       playerCountEl.textContent = list.length;
-      const bySlot = new Map(list.map((p) => [p.slot, p]));
+      const bySlot = new Map(list.map((s) => [s.slot, s]));
       let html = "";
-      for (let s = 1; s <= 4; s++) {
-        const p = bySlot.get(s);
-        if (p) {
-          const hearts = "♥".repeat(Math.max(0, p.lives)) || "KO";
+      for (let slot = 1; slot <= 4; slot++) {
+        const s = bySlot.get(slot);
+        if (s) {
           html += `
-            <div class="slot active" style="border-color: ${p.color};">
-              <div style="font-weight: 700; color: ${p.color}; font-size: 13px;">${p.id} • ${p.name}</div>
-              <div class="score-num">${p.score} <span class="muted">pts</span></div>
-              <div class="muted" style="color: #fca5a5;">Nyawa: ${hearts}</div>
+            <div class="slot active" style="border-color: ${s.color};">
+              <div style="font-weight: 700; color: ${s.color}; font-size: 13px;">${s.id} • ${s.name}</div>
+              <div class="score-num">${s.score} <span class="muted">pts</span></div>
+              <div class="muted">HP: ${Math.max(0, s.hp)}/${s.maxHp} ${s.rapidTimer > 0 ? "• ⚡Rapid" : ""}</div>
             </div>
           `;
         } else {
           html += `
             <div class="slot">
-              <div class="muted">Slot ${s}</div>
+              <div class="muted">Slot ${slot}</div>
               <div class="muted">Kosong</div>
             </div>
           `;
@@ -330,207 +337,294 @@
       slotsEl.innerHTML = html;
     }
 
-    function triggerDash(p) {
-      if (gameOver || p.lives <= 0 || p.dashCd > 0) return;
-      let dx = 0, dy = 0;
-      if (p.keys.has("LEFT")) dx -= 1;
-      if (p.keys.has("RIGHT")) dx += 1;
-      if (p.keys.has("UP")) dy -= 1;
-      if (p.keys.has("DOWN")) dy += 1;
-      if (dx === 0 && dy === 0) dy = -1;
-      const len = Math.hypot(dx, dy) || 1;
-      p.vx = (dx / len) * 620;
-      p.vy = (dy / len) * 620;
-      p.dashCd = 0.9;
-      p.invuln = Math.max(p.invuln, 0.25);
+    function fireNormal(s) {
+      const cd = s.rapidTimer > 0 ? 0.11 : 0.22;
+      if (s.fireCd > 0) return;
+      s.fireCd = cd;
+      bullets.push({
+        x: s.x,
+        y: s.y - SHIP_R - 4,
+        vx: 0,
+        vy: -540,
+        dmg: 8,
+        color: s.color,
+        ownerId: s.id
+      });
     }
 
-    function triggerBlast(p) {
-      if (gameOver || p.lives <= 0 || p.blastCd > 0) return;
-      p.blastCd = 2.2;
-      p.blastWave = 1;
-      hazards = hazards.filter((h) => Math.hypot(h.x - p.x, h.y - p.y) > 135);
-    }
-
-    function handleInput(msg) {
-      const p = players.get(msg.playerId);
-      if (!p) return;
-      if (msg.state === "down") {
-        p.keys.add(msg.button);
-        if (msg.button === "A") triggerDash(p);
-        if (msg.button === "B") triggerBlast(p);
-      } else if (msg.state === "up") {
-        p.keys.delete(msg.button);
+    function fireScatterBlast(s) {
+      if (s.blastCd > 0) return;
+      s.blastCd = 2.0;
+      const angles = [-0.35, -0.18, 0, 0.18, 0.35];
+      for (const ang of angles) {
+        const speed = 500;
+        bullets.push({
+          x: s.x,
+          y: s.y - SHIP_R,
+          vx: Math.sin(ang) * speed,
+          vy: -Math.cos(ang) * speed,
+          dmg: 10,
+          color: "#38bdf8",
+          ownerId: s.id
+        });
       }
+    }
+
+    function handlePadInput(msg) {
+      const s = ships.get(msg.playerId);
+      if (!s) return;
+      if (msg.state === "down") {
+        s.keys.add(msg.button);
+        if (msg.button === "A") fireNormal(s);
+        if (msg.button === "B") fireScatterBlast(s);
+      } else if (msg.state === "up") {
+        s.keys.delete(msg.button);
+      }
+    }
+
+    function addScore(ship, pts) {
+      ship.score += pts;
+      if (ship.score > highScore) {
+        highScore = ship.score;
+        localStorage.setItem("astro_blaster_high", String(highScore));
+        updateHudText();
+      }
+      renderSlots();
     }
 
     function update(dt) {
-      const aliveList = Array.from(players.values()).filter((p) => p.lives > 0);
-      if (players.size === 0 || gameOver) return;
-
-      ensureStars();
-      spawnTimer -= dt;
-      if (spawnTimer <= 0) {
-        spawnHazard();
-        spawnTimer = Math.max(0.32, 0.85 - Math.min(0.45, surviveAcc * 0.015));
+      for (const st of starsBg) {
+        st.y += st.v * dt;
+        if (st.y > H) { st.y = 0; st.x = Math.random() * W; }
       }
 
-      surviveAcc += dt;
-      if (surviveAcc >= 0.35) {
-        surviveAcc -= 0.35;
-        let updatedScore = false;
-        for (const p of aliveList) {
-          p.score += 1;
-          updatedScore = true;
-          if (p.score > bestScore) {
-            bestScore = p.score;
-            localStorage.setItem("solo_dodger_best", String(bestScore));
-            bestScoreEl.textContent = `Best Skor: ${bestScore}`;
-          }
-        }
-        if (updatedScore) renderSlots();
+      if (ships.size === 0 || gameOver) return;
+
+      const alive = Array.from(ships.values()).filter((s) => s.hp > 0);
+      if (alive.length === 0) {
+        gameOver = true;
+        return;
       }
 
-      for (const p of aliveList) {
-        if (p.dashCd > 0) p.dashCd = Math.max(0, p.dashCd - dt);
-        if (p.blastCd > 0) p.blastCd = Math.max(0, p.blastCd - dt);
-        if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
-        if (p.blastWave > 0) {
-          p.blastWave += dt * 320;
-          if (p.blastWave > 135) p.blastWave = 0;
+      for (const s of alive) {
+        if (s.fireCd > 0) s.fireCd = Math.max(0, s.fireCd - dt);
+        if (s.blastCd > 0) s.blastCd = Math.max(0, s.blastCd - dt);
+        if (s.rapidTimer > 0) {
+          s.rapidTimer = Math.max(0, s.rapidTimer - dt);
+          if (s.rapidTimer === 0) renderSlots();
+        }
+        if (s.invuln > 0) s.invuln = Math.max(0, s.invuln - dt);
+
+        // Tahan tombol A untuk tembak beruntun
+        if (s.keys.has("A")) {
+          fireNormal(s);
         }
 
-        let ax = 0, ay = 0;
-        if (p.keys.has("LEFT")) ax -= 1;
-        if (p.keys.has("RIGHT")) ax += 1;
-        if (p.keys.has("UP")) ay -= 1;
-        if (p.keys.has("DOWN")) ay += 1;
-        if (ax !== 0 || ay !== 0) {
-          const len = Math.hypot(ax, ay);
-          p.vx += (ax / len) * 1650 * dt;
-          p.vy += (ay / len) * 1650 * dt;
+        let mx = 0, my = 0;
+        if (s.keys.has("LEFT")) mx -= 1;
+        if (s.keys.has("RIGHT")) mx += 1;
+        if (s.keys.has("UP")) my -= 1;
+        if (s.keys.has("DOWN")) my += 1;
+
+        const speed = 310;
+        if (mx !== 0 || my !== 0) {
+          const len = Math.hypot(mx, my);
+          s.vx = (mx / len) * speed;
+          s.vy = (my / len) * speed;
+        } else {
+          s.vx = 0;
+          s.vy = 0;
         }
 
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-        const damp = Math.pow(0.03, dt);
-        p.vx *= damp;
-        p.vy *= damp;
+        s.x = Math.max(SHIP_R + 6, Math.min(W - SHIP_R - 6, s.x + s.vx * dt));
+        s.y = Math.max(80, Math.min(H - SHIP_R - 8, s.y + s.vy * dt));
+      }
 
-        p.x = Math.max(PLAYER_R, Math.min(CANVAS_W - PLAYER_R, p.x));
-        p.y = Math.max(PLAYER_R, Math.min(CANVAS_H - PLAYER_R, p.y));
+      // Peluru pemain
+      const nextBullets = [];
+      for (const b of bullets) {
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        if (b.y < -20 || b.x < -20 || b.x > W + 20) continue;
 
-        // Ambil bintang bonus (+10 pts)
-        stars = stars.filter((s) => {
-          if (Math.hypot(p.x - s.x, p.y - s.y) < PLAYER_R + s.r) {
-            p.score += 10;
-            if (p.score > bestScore) {
-              bestScore = p.score;
-              localStorage.setItem("solo_dodger_best", String(bestScore));
-              bestScoreEl.textContent = `Best Skor: ${bestScore}`;
+        let hit = false;
+        for (let i = enemies.length - 1; i >= 0; i--) {
+          const e = enemies[i];
+          if (Math.hypot(b.x - e.x, b.y - e.y) < e.r + 5) {
+            e.hp -= b.dmg;
+            hit = true;
+            if (e.hp <= 0) {
+              const owner = ships.get(b.ownerId) || alive[0];
+              if (owner) addScore(owner, e.isBoss ? 120 : 25);
+              waveKills += 1;
+              if (Math.random() < 0.22) {
+                pickups.push({
+                  x: e.x,
+                  y: e.y,
+                  vy: 95,
+                  type: Math.random() < 0.65 ? "rapid" : "heal"
+                });
+              }
+              enemies.splice(i, 1);
             }
-            renderSlots();
-            return false;
-          }
-          return true;
-        });
-      }
-
-      // Gerak rintangan & cek tabrakan
-      const nextHazards = [];
-      for (const h of hazards) {
-        h.x += h.vx * dt;
-        h.y += h.vy * dt;
-        if (h.x < h.r || h.x > CANVAS_W - h.r) h.vx *= -1;
-        if (h.y > CANVAS_H + h.r + 20) continue;
-
-        let hitPlayer = false;
-        for (const p of aliveList) {
-          if (p.invuln > 0) continue;
-          if (Math.hypot(p.x - h.x, p.y - h.y) < PLAYER_R + h.r) {
-            p.lives -= 1;
-            p.invuln = 1.2;
-            hitPlayer = true;
-            renderSlots();
             break;
           }
         }
-        if (!hitPlayer) nextHazards.push(h);
+        if (!hit) nextBullets.push(b);
       }
-      hazards = nextHazards;
+      bullets = nextBullets;
 
-      if (aliveList.length > 0 && Array.from(players.values()).every((p) => p.lives <= 0)) {
-        gameOver = true;
+      // Musuh & Boss
+      const nextEnemies = [];
+      for (const e of enemies) {
+        if (e.isBoss) {
+          e.x += e.vx * dt;
+          if (e.x < e.r + 20 || e.x > W - e.r - 20) e.vx *= -1;
+          e.y = Math.min(105, e.y + 45 * dt);
+        } else {
+          e.x += e.vx * dt;
+          e.y += e.vy * dt;
+          if (e.x < e.r + 10 || e.x > W - e.r - 10) e.vx *= -1;
+          if (e.y > H + 30) continue;
+        }
+
+        let crashed = false;
+        for (const s of alive) {
+          if (s.invuln > 0) continue;
+          if (Math.hypot(s.x - e.x, s.y - e.y) < s.r + e.r - 4) {
+            s.hp -= 1;
+            s.invuln = 1.0;
+            renderSlots();
+            if (!e.isBoss) crashed = true;
+            break;
+          }
+        }
+        if (!crashed) nextEnemies.push(e);
       }
+      enemies = nextEnemies;
+
+      // Spawn gelombang berikutnya
+      if (enemies.length === 0) {
+        spawnTimer -= dt;
+        if (spawnTimer <= 0) {
+          wave += 1;
+          updateHudText();
+          spawnWaveEnemies();
+          spawnTimer = 0.7;
+        }
+      }
+
+      // Pickup power-up
+      const nextPickups = [];
+      for (const pk of pickups) {
+        pk.y += pk.vy * dt;
+        if (pk.y > H + 20) continue;
+        let taken = false;
+        for (const s of alive) {
+          if (Math.hypot(s.x - pk.x, s.y - pk.y) < SHIP_R + 12) {
+            if (pk.type === "rapid") {
+              s.rapidTimer = 6.0;
+            } else {
+              s.hp = Math.min(s.maxHp, s.hp + 1);
+            }
+            addScore(s, 15);
+            taken = true;
+            break;
+          }
+        }
+        if (!taken) nextPickups.push(pk);
+      }
+      pickups = nextPickups;
     }
 
     function draw() {
-      ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+      ctx.clearRect(0, 0, W, H);
 
-      // Bintang bonus
-      for (const s of stars) {
+      // Bintang latar
+      ctx.fillStyle = "rgba(226, 232, 240, 0.55)";
+      for (const st of starsBg) {
+        ctx.fillRect(st.x, st.y, st.s, st.s);
+      }
+
+      // Pickup
+      for (const pk of pickups) {
         ctx.beginPath();
-        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-        ctx.fillStyle = "#38bdf8";
+        ctx.arc(pk.x, pk.y, 10, 0, Math.PI * 2);
+        ctx.fillStyle = pk.type === "rapid" ? "#facc15" : "#4ade80";
         ctx.fill();
-        ctx.strokeStyle = "#bae6fd";
+        ctx.fillStyle = "#050811";
+        ctx.font = "bold 11px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(pk.type === "rapid" ? "⚡" : "+", pk.x, pk.y + 0.5);
+      }
+
+      // Peluru
+      for (const b of bullets) {
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = b.color;
+        ctx.fill();
+      }
+
+      // Musuh & Boss
+      ctx.textBaseline = "alphabetic";
+      for (const e of enemies) {
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
+        ctx.fillStyle = e.isBoss ? "#a855f7" : "#ef4444";
+        ctx.fill();
         ctx.lineWidth = 2;
+        ctx.strokeStyle = "#fecaca";
         ctx.stroke();
+
+        // HP bar kecil
+        const bw = e.isBoss ? 68 : 30;
+        const ratio = Math.max(0, e.hp / e.maxHp);
+        ctx.fillStyle = "#1e293b";
+        ctx.fillRect(e.x - bw / 2, e.y - e.r - 10, bw, 5);
+        ctx.fillStyle = e.isBoss ? "#e879f9" : "#f87171";
+        ctx.fillRect(e.x - bw / 2, e.y - e.r - 10, bw * ratio, 5);
       }
 
-      // Rintangan merah
-      for (const h of hazards) {
-        ctx.beginPath();
-        ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2);
-        ctx.fillStyle = "#ef4444";
-        ctx.fill();
-      }
-
-      // Pemain
-      for (const p of players.values()) {
-        if (p.blastWave > 0) {
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, p.blastWave, 0, Math.PI * 2);
-          ctx.strokeStyle = "#38bdf8";
-          ctx.globalAlpha = Math.max(0, 1 - p.blastWave / 135);
-          ctx.lineWidth = 3;
-          ctx.stroke();
-          ctx.globalAlpha = 1;
-        }
-
-        if (p.lives <= 0) continue;
+      // Pesawat pemain
+      for (const s of ships.values()) {
+        if (s.hp <= 0) continue;
         ctx.save();
-        if (p.invuln > 0) ctx.globalAlpha = 0.5;
+        if (s.invuln > 0) ctx.globalAlpha = 0.5;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, PLAYER_R, 0, Math.PI * 2);
-        ctx.fillStyle = p.color;
+        ctx.moveTo(s.x, s.y - SHIP_R);
+        ctx.lineTo(s.x - SHIP_R * 0.85, s.y + SHIP_R * 0.8);
+        ctx.lineTo(s.x + SHIP_R * 0.85, s.y + SHIP_R * 0.8);
+        ctx.closePath();
+        ctx.fillStyle = s.color;
         ctx.fill();
-        ctx.lineWidth = 3;
+        ctx.lineWidth = 2;
         ctx.strokeStyle = "#f8fafc";
         ctx.stroke();
         ctx.restore();
 
-        ctx.fillStyle = "#f8fafc";
+        ctx.fillStyle = "#e2e8f0";
         ctx.font = "bold 12px system-ui, sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText(`${p.id} • ${p.score}`, p.x, p.y - PLAYER_R - 8);
+        ctx.fillText(`${s.id} • ${s.score}`, s.x, s.y + SHIP_R + 14);
       }
 
-      if (players.size === 0) {
+      if (ships.size === 0) {
         ctx.fillStyle = "#94a3b8";
         ctx.font = "16px system-ui, sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText("Buka link / QR di HP Anda untuk mulai main solo!", CANVAS_W / 2, CANVAS_H / 2);
+        ctx.fillText("Hubungkan HP lewat tautan / QR Room untuk mulai bermain!", W / 2, H / 2);
       } else if (gameOver) {
-        ctx.fillStyle = "rgba(2, 6, 23, 0.75)";
-        ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+        ctx.fillStyle = "rgba(5, 8, 17, 0.78)";
+        ctx.fillRect(0, 0, W, H);
         ctx.fillStyle = "#f87171";
         ctx.font = "bold 32px system-ui, sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText("Game Over!", CANVAS_W / 2, CANVAS_H / 2 - 12);
+        ctx.fillText("Pesawat Hancur!", W / 2, H / 2 - 12);
         ctx.fillStyle = "#e2e8f0";
         ctx.font = "15px system-ui, sans-serif";
-        ctx.fillText("Klik 'Main Lagi' di atas untuk mencoba lagi.", CANVAS_W / 2, CANVAS_H / 2 + 24);
+        ctx.fillText("Klik 'Main Lagi' di atas untuk memulai Wave 1.", W / 2, H / 2 + 24);
       }
     }
 
@@ -600,7 +694,7 @@
         } else if (msg.type === "players") {
           syncPlayers(msg.players || []);
         } else if (msg.type === "input") {
-          handleInput(msg);
+          handlePadInput(msg);
           addLog(`${msg.playerId} → ${msg.button} [${msg.state}]`, msg.color || "#e2e8f0");
         } else if (msg.type === "clear_log") {
           logEl.innerHTML = "";
@@ -608,6 +702,7 @@
       };
     }
 
+    updateHudText();
     document.getElementById("restartBtn").addEventListener("click", resetGame);
     document.getElementById("newRoomBtn").addEventListener("click", () => {
       activeRoom = "";
