@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Arena Dash - Multi-HP Game Dashboard</title>
+  <title>Solo Dodger - HP Controller Dashboard</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -104,10 +104,10 @@
       border: 1px dashed #334155;
       border-radius: 10px;
       padding: 10px;
-      min-height: 62px;
+      min-height: 68px;
     }
     .slot.active { border-style: solid; }
-    .score-num { font-size: 20px; font-weight: 800; margin-top: 4px; }
+    .score-num { font-size: 18px; font-weight: 800; margin-top: 4px; }
     .log {
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 11px;
@@ -115,7 +115,7 @@
       border-radius: 10px;
       padding: 8px;
       margin-top: 8px;
-      height: 150px;
+      height: 140px;
       overflow-y: auto;
     }
     .log-item { padding: 2px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.08); }
@@ -127,12 +127,12 @@
     <div class="top">
       <div>
         <div class="muted" id="connStatus">Menghubungkan ke server...</div>
-        <h2 style="margin: 2px 0 0;">Arena Dash (2–4 Pemain)</h2>
+        <h2 style="margin: 2px 0 0;">Solo Dodger (Bisa 1–4 HP)</h2>
       </div>
       <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px;">
         <span class="muted">Room:</span>
         <div class="room-badge" id="roomCode">----</div>
-        <button class="btn btn-primary" id="resetGameBtn">Reset Ronde</button>
+        <button class="btn btn-primary" id="restartBtn">Main Lagi</button>
         <button class="btn" id="newRoomBtn">Room Baru</button>
       </div>
     </div>
@@ -141,16 +141,16 @@
       <div class="card">
         <div class="hud-bar">
           <div>
-            <strong>Kontrol HP:</strong> <span class="muted">D-Pad = Gerak • A = Dash • B = Dorong Sekitar</span>
+            <strong>Kontrol HP:</strong> <span class="muted">D-Pad = Gerak • A = Dash • B = Blast</span>
           </div>
-          <div id="roundInfo" style="font-weight: 700; color: #facc15;">Target: 10 Koin</div>
+          <div id="bestScoreEl" style="font-weight: 700; color: #38bdf8;">Best Skor: 0</div>
         </div>
         <canvas id="gameCanvas" width="800" height="500"></canvas>
       </div>
 
       <div style="display: flex; flex-direction: column; gap: 14px;">
         <div class="card">
-          <div class="muted">Link HP (maks. 4 pemain):</div>
+          <div class="muted">Link HP (1–4 pemain):</div>
           <code id="padUrl">Memuat tautan...</code>
           <div style="display: flex; gap: 10px; align-items: center; margin-top: 10px;">
             <button class="btn" id="copyBtn">Salin Link</button>
@@ -159,7 +159,7 @@
         </div>
 
         <div class="card">
-          <h3 style="margin: 0; font-size: 15px;">Pemain & Skor (<span id="playerCount">0</span>/4)</h3>
+          <h3 style="margin: 0; font-size: 15px;">Pemain (<span id="playerCount">0</span>/4)</h3>
           <div class="slots" id="slots"></div>
         </div>
 
@@ -175,10 +175,10 @@
   </div>
 
   <script>
-    const WIN_SCORE = 10;
     const CANVAS_W = 800;
     const CANVAS_H = 500;
-    const PLAYER_RADIUS = 20;
+    const PLAYER_R = 18;
+    const MAX_LIVES = 3;
 
     const urlParams = new URLSearchParams(location.search);
     let activeRoom = (urlParams.get("room") || "").trim().toUpperCase();
@@ -188,106 +188,134 @@
     const padUrlEl = document.getElementById("padUrl");
     const slotsEl = document.getElementById("slots");
     const playerCountEl = document.getElementById("playerCount");
-    const roundInfoEl = document.getElementById("roundInfo");
+    const bestScoreEl = document.getElementById("bestScoreEl");
     const logEl = document.getElementById("log");
     const qrBox = document.getElementById("qrBox");
     const canvas = document.getElementById("gameCanvas");
     const ctx = canvas.getContext("2d");
 
-    // entities: playerId -> { id, slot, name, color, x, y, vx, vy, score, dashCd, pulseCd, pulseWave, keys: Set }
-    const entities = new Map();
-    let coins = [];
-    let winner = null;
+    let bestScore = Number(localStorage.getItem("solo_dodger_best") || 0);
+    bestScoreEl.textContent = `Best Skor: ${bestScore}`;
+
+    const players = new Map(); // playerId -> state
+    let hazards = []; // { x, y, vx, vy, r }
+    let stars = []; // { x, y, r }
+    let spawnTimer = 0;
+    let surviveAcc = 0;
+    let gameOver = false;
     let ws = null;
 
-    const SPAWNS = [
-      { x: 180, y: 140 },
-      { x: 620, y: 140 },
-      { x: 180, y: 360 },
-      { x: 620, y: 360 }
-    ];
-
-    function spawnCoin() {
-      const margin = 45;
-      coins.push({
-        x: margin + Math.random() * (CANVAS_W - margin * 2),
-        y: margin + Math.random() * (CANVAS_H - margin * 2),
-        r: 10
-      });
+    function makePlayerState(p, idx = 0) {
+      const startX = CANVAS_W * (0.25 + (idx % 4) * 0.16);
+      const startY = CANVAS_H * 0.65;
+      return {
+        id: p.id,
+        slot: p.slot,
+        name: p.name,
+        color: p.color,
+        x: startX,
+        y: startY,
+        vx: 0,
+        vy: 0,
+        lives: MAX_LIVES,
+        score: 0,
+        invuln: 0,
+        dashCd: 0,
+        blastCd: 0,
+        blastWave: 0,
+        keys: new Set()
+      };
     }
 
-    function ensureCoins(minCount = 4) {
-      while (coins.length < minCount) spawnCoin();
+    function spawnHazard() {
+      const fromTop = Math.random() < 0.72;
+      const r = 11 + Math.random() * 8;
+      if (fromTop) {
+        hazards.push({
+          x: 30 + Math.random() * (CANVAS_W - 60),
+          y: -r,
+          vx: (Math.random() - 0.5) * 140,
+          vy: 140 + Math.random() * 130,
+          r
+        });
+      } else {
+        const left = Math.random() < 0.5;
+        hazards.push({
+          x: left ? -r : CANVAS_W + r,
+          y: 30 + Math.random() * (CANVAS_H * 0.65),
+          vx: left ? (130 + Math.random() * 110) : -(130 + Math.random() * 110),
+          vy: 40 + Math.random() * 90,
+          r
+        });
+      }
     }
 
-    function resetRound() {
-      winner = null;
-      coins = [];
-      ensureCoins(4);
+    function ensureStars() {
+      while (stars.length < 3) {
+        stars.push({
+          x: 40 + Math.random() * (CANVAS_W - 80),
+          y: 50 + Math.random() * (CANVAS_H - 90),
+          r: 9
+        });
+      }
+    }
+
+    function resetGame() {
+      gameOver = false;
+      hazards = [];
+      stars = [];
+      spawnTimer = 0.4;
+      surviveAcc = 0;
+      ensureStars();
+
       let idx = 0;
-      for (const p of entities.values()) {
-        const sp = SPAWNS[idx % SPAWNS.length];
-        p.x = sp.x;
-        p.y = sp.y;
-        p.vx = 0;
-        p.vy = 0;
-        p.score = 0;
-        p.dashCd = 0;
-        p.pulseCd = 0;
-        p.pulseWave = 0;
-        idx++;
+      for (const p of players.values()) {
+        const fresh = makePlayerState(p, idx++);
+        fresh.keys = p.keys;
+        players.set(p.id, fresh);
       }
-      roundInfoEl.textContent = `Target: ${WIN_SCORE} Koin`;
-      renderSlotsSidebar();
+      for (let i = 0; i < 4; i++) spawnHazard();
+      renderSlots();
     }
 
-    function syncPlayers(players = []) {
-      const incomingIds = new Set(players.map((p) => p.id));
-      for (const id of Array.from(entities.keys())) {
-        if (!incomingIds.has(id)) entities.delete(id);
+    function syncPlayers(list = []) {
+      const ids = new Set(list.map((p) => p.id));
+      for (const id of Array.from(players.keys())) {
+        if (!ids.has(id)) players.delete(id);
       }
 
-      players.forEach((p, i) => {
-        if (!entities.has(p.id)) {
-          const sp = SPAWNS[(p.slot - 1 || i) % SPAWNS.length];
-          entities.set(p.id, {
-            id: p.id,
-            slot: p.slot,
-            name: p.name,
-            color: p.color,
-            x: sp.x,
-            y: sp.y,
-            vx: 0,
-            vy: 0,
-            score: 0,
-            dashCd: 0,
-            pulseCd: 0,
-            pulseWave: 0,
-            keys: new Set()
-          });
+      list.forEach((p, idx) => {
+        if (!players.has(p.id)) {
+          players.set(p.id, makePlayerState(p, idx));
         } else {
-          const cur = entities.get(p.id);
+          const cur = players.get(p.id);
           cur.name = p.name;
           cur.color = p.color;
           cur.slot = p.slot;
         }
       });
 
-      renderSlotsSidebar();
+      if (players.size > 0 && gameOver) {
+        resetGame();
+      } else {
+        renderSlots();
+      }
     }
 
-    function renderSlotsSidebar() {
-      const list = Array.from(entities.values()).sort((a, b) => a.slot - b.slot);
+    function renderSlots() {
+      const list = Array.from(players.values()).sort((a, b) => a.slot - b.slot);
       playerCountEl.textContent = list.length;
       const bySlot = new Map(list.map((p) => [p.slot, p]));
       let html = "";
       for (let s = 1; s <= 4; s++) {
         const p = bySlot.get(s);
         if (p) {
+          const hearts = "♥".repeat(Math.max(0, p.lives)) || "KO";
           html += `
             <div class="slot active" style="border-color: ${p.color};">
               <div style="font-weight: 700; color: ${p.color}; font-size: 13px;">${p.id} • ${p.name}</div>
-              <div class="score-num">${p.score} <span class="muted">koin</span></div>
+              <div class="score-num">${p.score} <span class="muted">pts</span></div>
+              <div class="muted" style="color: #fca5a5;">Nyawa: ${hearts}</div>
             </div>
           `;
         } else {
@@ -303,199 +331,215 @@
     }
 
     function triggerDash(p) {
-      if (winner || p.dashCd > 0) return;
+      if (gameOver || p.lives <= 0 || p.dashCd > 0) return;
       let dx = 0, dy = 0;
       if (p.keys.has("LEFT")) dx -= 1;
       if (p.keys.has("RIGHT")) dx += 1;
       if (p.keys.has("UP")) dy -= 1;
       if (p.keys.has("DOWN")) dy += 1;
-      if (dx === 0 && dy === 0) dx = 1;
+      if (dx === 0 && dy === 0) dy = -1;
       const len = Math.hypot(dx, dy) || 1;
       p.vx = (dx / len) * 620;
       p.vy = (dy / len) * 620;
-      p.dashCd = 1.1;
+      p.dashCd = 0.9;
+      p.invuln = Math.max(p.invuln, 0.25);
     }
 
-    function triggerPulse(p) {
-      if (winner || p.pulseCd > 0) return;
-      p.pulseCd = 2.0;
-      p.pulseWave = 1;
-      for (const other of entities.values()) {
-        if (other.id === p.id) continue;
-        const dx = other.x - p.x;
-        const dy = other.y - p.y;
-        const dist = Math.hypot(dx, dy) || 1;
-        if (dist < 130) {
-          other.vx += (dx / dist) * 440;
-          other.vy += (dy / dist) * 440;
-        }
-      }
+    function triggerBlast(p) {
+      if (gameOver || p.lives <= 0 || p.blastCd > 0) return;
+      p.blastCd = 2.2;
+      p.blastWave = 1;
+      hazards = hazards.filter((h) => Math.hypot(h.x - p.x, h.y - p.y) > 135);
     }
 
-    function handlePadInput(msg) {
-      const p = entities.get(msg.playerId);
+    function handleInput(msg) {
+      const p = players.get(msg.playerId);
       if (!p) return;
-
       if (msg.state === "down") {
         p.keys.add(msg.button);
         if (msg.button === "A") triggerDash(p);
-        if (msg.button === "B") triggerPulse(p);
+        if (msg.button === "B") triggerBlast(p);
       } else if (msg.state === "up") {
         p.keys.delete(msg.button);
       }
     }
 
-    function updateGame(dt) {
-      ensureCoins(4);
-      const list = Array.from(entities.values());
+    function update(dt) {
+      const aliveList = Array.from(players.values()).filter((p) => p.lives > 0);
+      if (players.size === 0 || gameOver) return;
 
-      for (const p of list) {
+      ensureStars();
+      spawnTimer -= dt;
+      if (spawnTimer <= 0) {
+        spawnHazard();
+        spawnTimer = Math.max(0.32, 0.85 - Math.min(0.45, surviveAcc * 0.015));
+      }
+
+      surviveAcc += dt;
+      if (surviveAcc >= 0.35) {
+        surviveAcc -= 0.35;
+        let updatedScore = false;
+        for (const p of aliveList) {
+          p.score += 1;
+          updatedScore = true;
+          if (p.score > bestScore) {
+            bestScore = p.score;
+            localStorage.setItem("solo_dodger_best", String(bestScore));
+            bestScoreEl.textContent = `Best Skor: ${bestScore}`;
+          }
+        }
+        if (updatedScore) renderSlots();
+      }
+
+      for (const p of aliveList) {
         if (p.dashCd > 0) p.dashCd = Math.max(0, p.dashCd - dt);
-        if (p.pulseCd > 0) p.pulseCd = Math.max(0, p.pulseCd - dt);
-        if (p.pulseWave > 0) {
-          p.pulseWave += dt * 260;
-          if (p.pulseWave > 130) p.pulseWave = 0;
+        if (p.blastCd > 0) p.blastCd = Math.max(0, p.blastCd - dt);
+        if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
+        if (p.blastWave > 0) {
+          p.blastWave += dt * 320;
+          if (p.blastWave > 135) p.blastWave = 0;
         }
 
-        if (!winner) {
-          let ax = 0, ay = 0;
-          if (p.keys.has("LEFT")) ax -= 1;
-          if (p.keys.has("RIGHT")) ax += 1;
-          if (p.keys.has("UP")) ay -= 1;
-          if (p.keys.has("DOWN")) ay += 1;
-          if (ax !== 0 || ay !== 0) {
-            const len = Math.hypot(ax, ay);
-            const accel = 1500;
-            p.vx += (ax / len) * accel * dt;
-            p.vy += (ay / len) * accel * dt;
-          }
+        let ax = 0, ay = 0;
+        if (p.keys.has("LEFT")) ax -= 1;
+        if (p.keys.has("RIGHT")) ax += 1;
+        if (p.keys.has("UP")) ay -= 1;
+        if (p.keys.has("DOWN")) ay += 1;
+        if (ax !== 0 || ay !== 0) {
+          const len = Math.hypot(ax, ay);
+          p.vx += (ax / len) * 1650 * dt;
+          p.vy += (ay / len) * 1650 * dt;
         }
 
         p.x += p.vx * dt;
         p.y += p.vy * dt;
-        const damping = Math.pow(0.04, dt);
-        p.vx *= damping;
-        p.vy *= damping;
+        const damp = Math.pow(0.03, dt);
+        p.vx *= damp;
+        p.vy *= damp;
 
-        if (p.x < PLAYER_RADIUS) { p.x = PLAYER_RADIUS; p.vx = Math.abs(p.vx) * 0.5; }
-        if (p.x > CANVAS_W - PLAYER_RADIUS) { p.x = CANVAS_W - PLAYER_RADIUS; p.vx = -Math.abs(p.vx) * 0.5; }
-        if (p.y < PLAYER_RADIUS) { p.y = PLAYER_RADIUS; p.vy = Math.abs(p.vy) * 0.5; }
-        if (p.y > CANVAS_H - PLAYER_RADIUS) { p.y = CANVAS_H - PLAYER_RADIUS; p.vy = -Math.abs(p.vy) * 0.5; }
-      }
+        p.x = Math.max(PLAYER_R, Math.min(CANVAS_W - PLAYER_R, p.x));
+        p.y = Math.max(PLAYER_R, Math.min(CANVAS_H - PLAYER_R, p.y));
 
-      // Tabrakan antar pemain
-      for (let i = 0; i < list.length; i++) {
-        for (let j = i + 1; j < list.length; j++) {
-          const a = list[i], b = list[j];
-          const dx = b.x - a.x;
-          const dy = b.y - a.y;
-          const dist = Math.hypot(dx, dy);
-          const minDist = PLAYER_RADIUS * 2;
-          if (dist > 0 && dist < minDist) {
-            const nx = dx / dist, ny = dy / dist;
-            const overlap = (minDist - dist) * 0.5;
-            a.x -= nx * overlap; a.y -= ny * overlap;
-            b.x += nx * overlap; b.y += ny * overlap;
-            a.vx -= nx * 240; a.vy -= ny * 240;
-            b.vx += nx * 240; b.vy += ny * 240;
-          }
-        }
-      }
-
-      // Ambil koin
-      if (!winner) {
-        coins = coins.filter((c) => {
-          for (const p of list) {
-            const d = Math.hypot(p.x - c.x, p.y - c.y);
-            if (d < PLAYER_RADIUS + c.r) {
-              p.score += 1;
-              renderSlotsSidebar();
-              if (p.score >= WIN_SCORE) {
-                winner = p;
-                roundInfoEl.textContent = `Pemenang: ${p.id} • ${p.name}!`;
-              }
-              return false;
+        // Ambil bintang bonus (+10 pts)
+        stars = stars.filter((s) => {
+          if (Math.hypot(p.x - s.x, p.y - s.y) < PLAYER_R + s.r) {
+            p.score += 10;
+            if (p.score > bestScore) {
+              bestScore = p.score;
+              localStorage.setItem("solo_dodger_best", String(bestScore));
+              bestScoreEl.textContent = `Best Skor: ${bestScore}`;
             }
+            renderSlots();
+            return false;
           }
           return true;
         });
       }
+
+      // Gerak rintangan & cek tabrakan
+      const nextHazards = [];
+      for (const h of hazards) {
+        h.x += h.vx * dt;
+        h.y += h.vy * dt;
+        if (h.x < h.r || h.x > CANVAS_W - h.r) h.vx *= -1;
+        if (h.y > CANVAS_H + h.r + 20) continue;
+
+        let hitPlayer = false;
+        for (const p of aliveList) {
+          if (p.invuln > 0) continue;
+          if (Math.hypot(p.x - h.x, p.y - h.y) < PLAYER_R + h.r) {
+            p.lives -= 1;
+            p.invuln = 1.2;
+            hitPlayer = true;
+            renderSlots();
+            break;
+          }
+        }
+        if (!hitPlayer) nextHazards.push(h);
+      }
+      hazards = nextHazards;
+
+      if (aliveList.length > 0 && Array.from(players.values()).every((p) => p.lives <= 0)) {
+        gameOver = true;
+      }
     }
 
-    function drawGame() {
+    function draw() {
       ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
 
-      // Grid halus
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.08)";
-      ctx.lineWidth = 1;
-      for (let x = 40; x < CANVAS_W; x += 40) {
-        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, CANVAS_H); ctx.stroke();
-      }
-      for (let y = 40; y < CANVAS_H; y += 40) {
-        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(CANVAS_W, y); ctx.stroke();
-      }
-
-      // Koin
-      for (const c of coins) {
+      // Bintang bonus
+      for (const s of stars) {
         ctx.beginPath();
-        ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
-        ctx.fillStyle = "#facc15";
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fillStyle = "#38bdf8";
         ctx.fill();
+        ctx.strokeStyle = "#bae6fd";
         ctx.lineWidth = 2;
-        ctx.strokeStyle = "#fef08a";
         ctx.stroke();
       }
 
+      // Rintangan merah
+      for (const h of hazards) {
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2);
+        ctx.fillStyle = "#ef4444";
+        ctx.fill();
+      }
+
       // Pemain
-      for (const p of entities.values()) {
-        if (p.pulseWave > 0) {
+      for (const p of players.values()) {
+        if (p.blastWave > 0) {
           ctx.beginPath();
-          ctx.arc(p.x, p.y, p.pulseWave, 0, Math.PI * 2);
-          ctx.strokeStyle = p.color;
-          ctx.globalAlpha = Math.max(0, 1 - p.pulseWave / 130);
+          ctx.arc(p.x, p.y, p.blastWave, 0, Math.PI * 2);
+          ctx.strokeStyle = "#38bdf8";
+          ctx.globalAlpha = Math.max(0, 1 - p.blastWave / 135);
           ctx.lineWidth = 3;
           ctx.stroke();
           ctx.globalAlpha = 1;
         }
 
+        if (p.lives <= 0) continue;
+        ctx.save();
+        if (p.invuln > 0) ctx.globalAlpha = 0.5;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, PLAYER_RADIUS, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, PLAYER_R, 0, Math.PI * 2);
         ctx.fillStyle = p.color;
         ctx.fill();
         ctx.lineWidth = 3;
         ctx.strokeStyle = "#f8fafc";
         ctx.stroke();
+        ctx.restore();
 
         ctx.fillStyle = "#f8fafc";
         ctx.font = "bold 12px system-ui, sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText(`${p.id} (${p.score})`, p.x, p.y - PLAYER_RADIUS - 8);
+        ctx.fillText(`${p.id} • ${p.score}`, p.x, p.y - PLAYER_R - 8);
       }
 
-      if (entities.size === 0) {
+      if (players.size === 0) {
         ctx.fillStyle = "#94a3b8";
         ctx.font = "16px system-ui, sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText("Hubungkan 1–4 HP lewat tautan / QR Room untuk mulai bermain!", CANVAS_W / 2, CANVAS_H / 2);
-      } else if (winner) {
-        ctx.fillStyle = "rgba(2, 6, 23, 0.72)";
+        ctx.fillText("Buka link / QR di HP Anda untuk mulai main solo!", CANVAS_W / 2, CANVAS_H / 2);
+      } else if (gameOver) {
+        ctx.fillStyle = "rgba(2, 6, 23, 0.75)";
         ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-        ctx.fillStyle = "#facc15";
+        ctx.fillStyle = "#f87171";
         ctx.font = "bold 32px system-ui, sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText(`${winner.id} • ${winner.name} Menang!`, CANVAS_W / 2, CANVAS_H / 2 - 10);
+        ctx.fillText("Game Over!", CANVAS_W / 2, CANVAS_H / 2 - 12);
         ctx.fillStyle = "#e2e8f0";
         ctx.font = "15px system-ui, sans-serif";
-        ctx.fillText("Klik 'Reset Ronde' di atas untuk main lagi.", CANVAS_W / 2, CANVAS_H / 2 + 26);
+        ctx.fillText("Klik 'Main Lagi' di atas untuk mencoba lagi.", CANVAS_W / 2, CANVAS_H / 2 + 24);
       }
     }
 
-    let lastTime = performance.now();
+    let last = performance.now();
     function loop(now) {
-      const dt = Math.min(0.05, (now - lastTime) / 1000);
-      lastTime = now;
-      updateGame(dt);
-      drawGame();
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      update(dt);
+      draw();
       requestAnimationFrame(loop);
     }
     requestAnimationFrame(loop);
@@ -508,10 +552,10 @@
       qrBox.innerHTML = "";
       qrBox.style.display = "block";
       const img = document.createElement("img");
-      img.width = 76;
-      img.height = 76;
+      img.width = 72;
+      img.height = 72;
       img.alt = "QR Code";
-      img.src = `https://api.qrserver.com/v1/create-qr-code/?size=76x76&data=${encodeURIComponent(link)}`;
+      img.src = `https://api.qrserver.com/v1/create-qr-code/?size=72x72&data=${encodeURIComponent(link)}`;
       img.onerror = () => { qrBox.style.display = "none"; };
       qrBox.appendChild(img);
     }
@@ -520,13 +564,9 @@
       const div = document.createElement("div");
       div.className = "log-item";
       div.style.color = color;
-      div.textContent = `${msgTime()} ${text}`;
+      div.textContent = `[${new Date().toLocaleTimeString()}] ${text}`;
       logEl.prepend(div);
-      if (logEl.children.length > 120) logEl.removeChild(logEl.lastChild);
-    }
-
-    function msgTime() {
-      return `[${new Date().toLocaleTimeString()}]`;
+      if (logEl.children.length > 100) logEl.removeChild(logEl.lastChild);
     }
 
     function connect(roomParam) {
@@ -553,14 +593,14 @@
           padUrlEl.textContent = link;
           renderQr(link);
           syncPlayers(msg.players || []);
-          resetRound();
+          resetGame();
           const nextUrl = new URL(location.href);
           nextUrl.searchParams.set("room", activeRoom);
           history.replaceState(null, "", nextUrl.toString());
         } else if (msg.type === "players") {
           syncPlayers(msg.players || []);
         } else if (msg.type === "input") {
-          handlePadInput(msg);
+          handleInput(msg);
           addLog(`${msg.playerId} → ${msg.button} [${msg.state}]`, msg.color || "#e2e8f0");
         } else if (msg.type === "clear_log") {
           logEl.innerHTML = "";
@@ -568,7 +608,7 @@
       };
     }
 
-    document.getElementById("resetGameBtn").addEventListener("click", resetRound);
+    document.getElementById("restartBtn").addEventListener("click", resetGame);
     document.getElementById("newRoomBtn").addEventListener("click", () => {
       activeRoom = "";
       logEl.innerHTML = "";
@@ -584,7 +624,6 @@
       logEl.innerHTML = "";
     });
 
-    ensureCoins(4);
     connect(activeRoom);
   </script>
 </body>
