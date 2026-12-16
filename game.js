@@ -21,11 +21,13 @@
   const overlayMsg = document.getElementById("overlayMsg");
   const overlayTitle = document.getElementById("overlayTitle");
   const overlaySub = document.getElementById("overlaySub");
+  const startGameBtn = document.getElementById("startGameBtn");
+  const fullscreenBtn = document.getElementById("fullscreenBtn");
   const logEl = document.getElementById("log");
   const qrBox = document.getElementById("qrBox");
   const stageBox = document.getElementById("stageBox");
 
-  let highScore = Number(localStorage.getItem("stickman_3d_high") || 0);
+  let highScore = Number(localStorage.getItem("stickman_arena_high") || 0);
   const fighters = new Map();
   let enemies = [];
   let projectiles = [];
@@ -35,27 +37,51 @@
   let wave = 1;
   let waveToSpawn = 0;
   let spawnTimer = 0.5;
+  let matchStarted = false;
   let gameOver = false;
   let ws = null;
-  let threeReady = false;
 
-  // Objek Three.js (diinisialisasi bila THREE tersedia)
+  // Mode render: 3D (Three.js) jika didukung, atau 2D fallback jika WebGL gagal
+  let use3D = false;
+  let modeDecided = false;
   let THREE = null;
   let scene = null;
   let camera = null;
   let renderer = null;
+  let canvas2d = null;
+  let ctx2d = null;
 
   function updateHud() {
     hudSummaryEl.textContent = `Wave ${wave} • High Score: ${highScore}`;
   }
 
-  function setOverlay(visible, title = "", sub = "") {
-    if (visible) {
-      overlayTitle.textContent = title;
-      overlaySub.textContent = sub;
-      overlayMsg.classList.remove("hidden");
-    } else {
+  function refreshOverlay() {
+    if (matchStarted && !gameOver) {
       overlayMsg.classList.add("hidden");
+      startGameBtn.style.display = "none";
+      return;
+    }
+
+    overlayMsg.classList.remove("hidden");
+
+    if (gameOver) {
+      overlayTitle.textContent = "STICKMAN TUMBANG!";
+      overlaySub.textContent = "Klik 'Main Lagi' atau tekan mulai di HP untuk ulang dari Wave 1.";
+      startGameBtn.textContent = "↻ Main Lagi";
+      startGameBtn.style.display = fighters.size > 0 ? "inline-block" : "none";
+      return;
+    }
+
+    if (fighters.size > 0) {
+      const first = Array.from(fighters.values()).sort((a, b) => a.slot - b.slot)[0];
+      overlayTitle.textContent = `${first.name} (${first.id}) Siap!`;
+      overlaySub.textContent = "Tekan 'Mulai Game' di layar ini atau tombol MULAI di HP pemain pertama.";
+      startGameBtn.textContent = "▶ Mulai Game";
+      startGameBtn.style.display = "inline-block";
+    } else {
+      overlayTitle.textContent = "Menunggu Pemain Pertama";
+      overlaySub.textContent = "Buka tautan / scan QR Room di HP Anda untuk masuk.";
+      startGameBtn.style.display = "none";
     }
   }
 
@@ -81,96 +107,95 @@
     slotsEl.innerHTML = html;
   }
 
-  function initThreeIfNeeded() {
-    if (threeReady || !window.THREE) return threeReady;
-    THREE = window.THREE;
+  function setup2DFallback() {
+    if (canvas2d) return;
+    canvas2d = document.createElement("canvas");
+    canvas2d.width = 860;
+    canvas2d.height = 520;
+    ctx2d = canvas2d.getContext("2d");
+    stageBox.insertBefore(canvas2d, overlayMsg);
+    use3D = false;
+  }
 
-    scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x060b16);
-    scene.fog = new THREE.FogExp2(0x060b16, 0.022);
+  function ensureRenderer() {
+    if (modeDecided) return;
+    if (window.THREE) {
+      try {
+        THREE = window.THREE;
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x060b16);
+        scene.fog = new THREE.FogExp2(0x060b16, 0.02);
 
-    camera = new THREE.PerspectiveCamera(
-      52,
-      stageBox.clientWidth / Math.max(1, stageBox.clientHeight),
-      0.1,
-      120
-    );
-    camera.position.set(0, 15.5, 17.5);
-    camera.lookAt(0, 0.8, 0.5);
+        camera = new THREE.PerspectiveCamera(
+          52,
+          stageBox.clientWidth / Math.max(1, stageBox.clientHeight),
+          0.1,
+          120
+        );
+        camera.position.set(0, 15.5, 17.5);
+        camera.lookAt(0, 0.8, 0.5);
 
-    renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(stageBox.clientWidth, stageBox.clientHeight);
-    renderer.shadowMap.enabled = true;
-    stageBox.insertBefore(renderer.domElement, overlayMsg);
+        renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(stageBox.clientWidth, stageBox.clientHeight);
+        stageBox.insertBefore(renderer.domElement, overlayMsg);
 
-    window.addEventListener("resize", () => {
-      if (!renderer || !camera) return;
-      const w = stageBox.clientWidth;
-      const h = Math.max(1, stageBox.clientHeight);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-    });
+        scene.add(new THREE.AmbientLight(0x94a3b8, 1.0));
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1.5);
+        dirLight.position.set(10, 22, 12);
+        scene.add(dirLight);
 
-    const ambientLight = new THREE.AmbientLight(0x94a3b8, 0.95);
-    scene.add(ambientLight);
+        const floorMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(ARENA_HALF_W * 2 + 1, 0.6, ARENA_HALF_D * 2 + 1),
+          new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.7, metalness: 0.2 })
+        );
+        floorMesh.position.y = -0.3;
+        scene.add(floorMesh);
 
-    const dirLight = new THREE.DirectionalLight(0xffffff, 1.5);
-    dirLight.position.set(10, 22, 12);
-    dirLight.castShadow = true;
-    scene.add(dirLight);
+        const gridHelper = new THREE.GridHelper(ARENA_HALF_W * 2, 14, 0x38bdf8, 0x1e293b);
+        gridHelper.scale.set(1, 1, ARENA_HALF_D / ARENA_HALF_W);
+        gridHelper.position.y = 0.01;
+        scene.add(gridHelper);
 
-    const rimLight = new THREE.PointLight(0x38bdf8, 1.8, 35);
-    rimLight.position.set(0, 6, -8);
-    scene.add(rimLight);
+        window.addEventListener("resize", () => {
+          if (!renderer || !camera) return;
+          const w = stageBox.clientWidth;
+          const h = Math.max(1, stageBox.clientHeight);
+          camera.aspect = w / h;
+          camera.updateProjectionMatrix();
+          renderer.setSize(w, h);
+        });
 
-    const floorMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(ARENA_HALF_W * 2 + 1, 0.6, ARENA_HALF_D * 2 + 1),
-      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.7, metalness: 0.2 })
-    );
-    floorMesh.position.y = -0.3;
-    floorMesh.receiveShadow = true;
-    scene.add(floorMesh);
-
-    const gridHelper = new THREE.GridHelper(ARENA_HALF_W * 2, 14, 0x38bdf8, 0x1e293b);
-    gridHelper.scale.set(1, 1, ARENA_HALF_D / ARENA_HALF_W);
-    gridHelper.position.y = 0.01;
-    scene.add(gridHelper);
-
-    const backWall = new THREE.Mesh(
-      new THREE.BoxGeometry(ARENA_HALF_W * 2 + 1.4, 1.4, 0.6),
-      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.4 })
-    );
-    backWall.position.set(0, 0.7, -ARENA_HALF_D - 0.5);
-    scene.add(backWall);
-
-    threeReady = true;
-    return true;
+        use3D = true;
+        modeDecided = true;
+        return;
+      } catch (_) {
+        setup2DFallback();
+        modeDecided = true;
+        return;
+      }
+    }
+    setup2DFallback();
   }
 
   function createStickman3D(hexColor, scale = 1) {
-    if (!initThreeIfNeeded()) return null;
-
+    if (!use3D || !scene) return null;
     const root = new THREE.Group();
     const mat = new THREE.MeshStandardMaterial({ color: hexColor, roughness: 0.35, metalness: 0.2 });
     const jointMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 });
 
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 16), mat);
     head.position.y = 2.05;
-    head.castShadow = true;
     root.add(head);
 
     const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.15, 10), mat);
     torso.position.y = 1.15;
-    torso.castShadow = true;
     root.add(torso);
 
     const leftLegPivot = new THREE.Group();
     leftLegPivot.position.set(-0.18, 0.6, 0);
     const leftLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.65, 8), mat);
     leftLeg.position.y = -0.32;
-    leftLeg.castShadow = true;
     leftLegPivot.add(leftLeg);
     root.add(leftLegPivot);
 
@@ -178,7 +203,6 @@
     rightLegPivot.position.set(0.18, 0.6, 0);
     const rightLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.65, 8), mat);
     rightLeg.position.y = -0.32;
-    rightLeg.castShadow = true;
     rightLegPivot.add(rightLeg);
     root.add(rightLegPivot);
 
@@ -199,28 +223,31 @@
 
     root.scale.setScalar(scale);
     scene.add(root);
-
     return { root, leftLegPivot, rightLegPivot, armPivot, mat };
   }
 
-  function spawn3DParticles(x, y, z, hexColor, count = 8) {
-    if (!initThreeIfNeeded()) return;
-    const geo = new THREE.BoxGeometry(0.24, 0.24, 0.24);
+  function spawnParticles(x, z, hexColor, count = 8) {
     for (let i = 0; i < count; i++) {
-      const mat = new THREE.MeshBasicMaterial({ color: hexColor });
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.position.set(x, y, z);
-      scene.add(mesh);
       const ang = Math.random() * Math.PI * 2;
-      const spd = 3 + Math.random() * 7;
+      const spd = 3 + Math.random() * 6;
+      let mesh = null;
+      if (use3D && scene) {
+        mesh = new THREE.Mesh(
+          new THREE.BoxGeometry(0.24, 0.24, 0.24),
+          new THREE.MeshBasicMaterial({ color: hexColor })
+        );
+        mesh.position.set(x, 1.2, z);
+        scene.add(mesh);
+      }
       particles.push({
         x,
-        y,
+        y: 1.2,
         z,
         vx: Math.cos(ang) * spd,
-        vy: 2 + Math.random() * 5,
+        vy: 2 + Math.random() * 4,
         vz: Math.sin(ang) * spd,
         life: 0.35 + Math.random() * 0.2,
+        color: hexColor,
         mesh
       });
     }
@@ -256,7 +283,7 @@
     };
   }
 
-  function clearEntities3D() {
+  function clearEntities() {
     for (const e of enemies) if (e.mesh && scene) scene.remove(e.mesh.root);
     enemies = [];
     for (const pr of projectiles) if (pr.mesh && scene) scene.remove(pr.mesh);
@@ -294,7 +321,176 @@
     updateHud();
   }
 
-  function spawnEnemy3D() {
+  function startMatch() {
+    if (fighters.size === 0) return;
+    gameOver = false;
+    matchStarted = true;
+    clearEntities();
+
+    let idx = 0;
+    for (const f of fighters.values()) {
+      if (f.model && scene) scene.remove(f.model.root);
+      const fresh = makeFighter(f, idx++);
+      fresh.keys = f.keys;
+      fighters.set(f.id, fresh);
+    }
+
+    startWave(1);
+    renderSlots();
+    refreshOverlay();
+  }
+
+  function prepareLobby() {
+    gameOver = false;
+    matchStarted = false;
+    wave = 1;
+    clearEntities();
+    updateHud();
+    renderSlots();
+    refreshOverlay();
+  }
+
+  function syncFighters(list = []) {
+    const ids = new Set(list.map((p) => p.id));
+    for (const [id, f] of Array.from(fighters.entries())) {
+      if (!ids.has(id)) {
+        if (f.model && scene) scene.remove(f.model.root);
+        fighters.delete(id);
+      }
+    }
+
+    list.forEach((p, idx) => {
+      if (!fighters.has(p.id)) {
+        fighters.set(p.id, makeFighter(p, idx));
+      } else {
+        const cur = fighters.get(p.id);
+        cur.name = p.name;
+        cur.color = p.color;
+        cur.slot = p.slot;
+        if (use3D && !cur.model) cur.model = createStickman3D(p.color, 1.05);
+        else if (cur.model && cur.model.mat) cur.model.mat.color.set(p.color);
+      }
+    });
+
+    if (fighters.size === 0) {
+      prepareLobby();
+    } else {
+      renderSlots();
+      refreshOverlay();
+    }
+  }
+
+  function addScore(f, pts) {
+    f.score += pts;
+    if (f.score > highScore) {
+      highScore = f.score;
+      localStorage.setItem("stickman_arena_high", String(highScore));
+      updateHud();
+    }
+    renderSlots();
+  }
+
+  function spawnProjectile(x, z, vx, vz, dmg, hexColor, fromEnemy, ownerId = null) {
+    let mesh = null;
+    if (use3D && scene) {
+      mesh = new THREE.Mesh(
+        new THREE.SphereGeometry(fromEnemy ? 0.28 : 0.22, 10, 10),
+        new THREE.MeshBasicMaterial({ color: hexColor })
+      );
+      mesh.position.set(x, 1.35, z);
+      scene.add(mesh);
+    }
+    projectiles.push({
+      x,
+      z,
+      vx,
+      vz,
+      dmg,
+      r: fromEnemy ? 0.45 : 0.35,
+      color: hexColor,
+      fromEnemy,
+      ownerId,
+      mesh
+    });
+  }
+
+  function fireWeapon(f) {
+    if (!matchStarted || gameOver || f.hp <= 0 || f.fireCd > 0) return;
+    const wType = WEAPONS[f.weaponIndex];
+    const dmgScale = 1 + (f.weaponLevel - 1) * 0.25;
+    const dirX = Math.sin(f.yaw);
+    const dirZ = Math.cos(f.yaw);
+
+    if (wType === "rifle") {
+      f.fireCd = Math.max(0.1, 0.22 - (f.weaponLevel - 1) * 0.02);
+      const spd = 22;
+      spawnProjectile(f.x + dirX * 1.2, f.z + dirZ * 1.2, dirX * spd, dirZ * spd, Math.round(14 * dmgScale), f.color, false, f.id);
+    } else if (wType === "scatter") {
+      f.fireCd = Math.max(0.28, 0.45 - (f.weaponLevel - 1) * 0.03);
+      const spd = 20;
+      for (const angOff of [-0.34, -0.17, 0, 0.17, 0.34]) {
+        const ang = f.yaw + angOff;
+        spawnProjectile(
+          f.x + Math.sin(ang) * 1.1,
+          f.z + Math.cos(ang) * 1.1,
+          Math.sin(ang) * spd,
+          Math.cos(ang) * spd,
+          Math.round(11 * dmgScale),
+          0xfacc15,
+          false,
+          f.id
+        );
+      }
+    } else {
+      f.fireCd = Math.max(0.22, 0.36 - (f.weaponLevel - 1) * 0.03);
+      const bx = f.x + dirX * 1.8;
+      const bz = f.z + dirZ * 1.8;
+      spawnParticles(bx, bz, 0x38bdf8, 10);
+      for (let i = enemies.length - 1; i >= 0; i--) {
+        const e = enemies[i];
+        if (Math.hypot(e.x - bx, e.z - bz) < 2.8 + e.r) {
+          hitEnemy(i, Math.round(28 * dmgScale), f);
+        }
+      }
+    }
+  }
+
+  function dashFighter(f) {
+    if (!matchStarted || gameOver || f.hp <= 0 || f.dashCd > 0) return;
+    f.dashCd = 0.9;
+    f.dashTimer = 0.16;
+    f.invuln = Math.max(f.invuln, 0.25);
+    f.vx = Math.sin(f.yaw) * 24;
+    f.vz = Math.cos(f.yaw) * 24;
+    spawnParticles(f.x, f.z, f.color, 9);
+  }
+
+  function switchWeapon(f) {
+    if (f.hp <= 0) return;
+    f.weaponIndex = (f.weaponIndex + 1) % WEAPONS.length;
+    spawnParticles(f.x, f.z, 0x38bdf8, 6);
+    renderSlots();
+  }
+
+  function handlePadInput(msg) {
+    const f = fighters.get(msg.playerId);
+    if (!f) return;
+
+    if (msg.state === "down") {
+      if (msg.button === "START" && f.slot === 1) {
+        startMatch();
+        return;
+      }
+      f.keys.add(msg.button);
+      if (msg.button === "A") fireWeapon(f);
+      if (msg.button === "B") dashFighter(f);
+      if (msg.button === "SWITCH") switchWeapon(f);
+    } else if (msg.state === "up") {
+      f.keys.delete(msg.button);
+    }
+  }
+
+  function spawnEnemy() {
     const roll = Math.random();
     const kind = wave >= 2 && roll > 0.75 ? "tank" : roll > 0.45 ? "shooter" : "runner";
     const color = kind === "tank" ? 0xa855f7 : kind === "shooter" ? 0xfb923c : 0xef4444;
@@ -332,175 +528,18 @@
       yaw: 0,
       animT: Math.random() * 6,
       shootCd: 1.4 + Math.random(),
+      color,
       mesh: model
     });
   }
 
-  function resetGame() {
-    gameOver = false;
-    clearEntities3D();
-    let idx = 0;
-    for (const f of fighters.values()) {
-      if (f.model && scene) scene.remove(f.model.root);
-      const fresh = makeFighter(f, idx++);
-      fresh.keys = f.keys;
-      fighters.set(f.id, fresh);
-    }
-    if (fighters.size > 0) {
-      setOverlay(false);
-      startWave(1);
-    } else {
-      wave = 1;
-      updateHud();
-      setOverlay(true, "Hubungkan HP untuk Mulai", "Buka tautan / scan QR Room di HP Anda");
-    }
-    renderSlots();
-  }
-
-  function syncFighters(list = []) {
-    const ids = new Set(list.map((p) => p.id));
-    for (const [id, f] of Array.from(fighters.entries())) {
-      if (!ids.has(id)) {
-        if (f.model && scene) scene.remove(f.model.root);
-        fighters.delete(id);
-      }
-    }
-    list.forEach((p, idx) => {
-      if (!fighters.has(p.id)) {
-        fighters.set(p.id, makeFighter(p, idx));
-      } else {
-        const cur = fighters.get(p.id);
-        cur.name = p.name;
-        cur.color = p.color;
-        cur.slot = p.slot;
-        if (!cur.model) {
-          cur.model = createStickman3D(p.color, 1.05);
-        } else if (cur.model.mat) {
-          cur.model.mat.color.set(p.color);
-        }
-      }
-    });
-
-    if (fighters.size > 0) {
-      if (gameOver) resetGame();
-      else setOverlay(false);
-      if (enemies.length === 0 && waveToSpawn === 0) startWave(1);
-    } else {
-      setOverlay(true, "Hubungkan HP untuk Mulai", "Buka tautan / scan QR Room di HP Anda");
-    }
-    renderSlots();
-  }
-
-  function addScore(f, pts) {
-    f.score += pts;
-    if (f.score > highScore) {
-      highScore = f.score;
-      localStorage.setItem("stickman_3d_high", String(highScore));
-      updateHud();
-    }
-    renderSlots();
-  }
-
-  function spawnProjectile3D(x, z, vx, vz, dmg, hexColor, fromEnemy, ownerId = null) {
-    let mesh = null;
-    if (initThreeIfNeeded()) {
-      mesh = new THREE.Mesh(
-        new THREE.SphereGeometry(fromEnemy ? 0.28 : 0.22, 10, 10),
-        new THREE.MeshBasicMaterial({ color: hexColor })
-      );
-      mesh.position.set(x, 1.35, z);
-      scene.add(mesh);
-    }
-    projectiles.push({ x, z, vx, vz, dmg, r: fromEnemy ? 0.45 : 0.35, fromEnemy, ownerId, mesh });
-  }
-
-  function fireWeapon3D(f) {
-    if (gameOver || f.hp <= 0 || f.fireCd > 0) return;
-    const wType = WEAPONS[f.weaponIndex];
-    const dmgScale = 1 + (f.weaponLevel - 1) * 0.25;
-    const dirX = Math.sin(f.yaw);
-    const dirZ = Math.cos(f.yaw);
-
-    if (wType === "rifle") {
-      f.fireCd = Math.max(0.1, 0.22 - (f.weaponLevel - 1) * 0.02);
-      const spd = 22;
-      spawnProjectile3D(
-        f.x + dirX * 1.2,
-        f.z + dirZ * 1.2,
-        dirX * spd,
-        dirZ * spd,
-        Math.round(14 * dmgScale),
-        f.color,
-        false,
-        f.id
-      );
-    } else if (wType === "scatter") {
-      f.fireCd = Math.max(0.28, 0.45 - (f.weaponLevel - 1) * 0.03);
-      const spd = 20;
-      for (const angOff of [-0.34, -0.17, 0, 0.17, 0.34]) {
-        const ang = f.yaw + angOff;
-        spawnProjectile3D(
-          f.x + Math.sin(ang) * 1.1,
-          f.z + Math.cos(ang) * 1.1,
-          Math.sin(ang) * spd,
-          Math.cos(ang) * spd,
-          Math.round(11 * dmgScale),
-          0xfacc15,
-          false,
-          f.id
-        );
-      }
-    } else {
-      f.fireCd = Math.max(0.22, 0.36 - (f.weaponLevel - 1) * 0.03);
-      const bx = f.x + dirX * 1.8;
-      const bz = f.z + dirZ * 1.8;
-      spawn3DParticles(bx, 1.2, bz, 0x38bdf8, 10);
-      for (let i = enemies.length - 1; i >= 0; i--) {
-        const e = enemies[i];
-        if (Math.hypot(e.x - bx, e.z - bz) < 2.8 + e.r) {
-          hitEnemy3D(i, Math.round(28 * dmgScale), f);
-        }
-      }
-    }
-  }
-
-  function dash3D(f) {
-    if (gameOver || f.hp <= 0 || f.dashCd > 0) return;
-    f.dashCd = 0.9;
-    f.dashTimer = 0.16;
-    f.invuln = Math.max(f.invuln, 0.25);
-    f.vx = Math.sin(f.yaw) * 24;
-    f.vz = Math.cos(f.yaw) * 24;
-    spawn3DParticles(f.x, 1.0, f.z, f.color, 9);
-  }
-
-  function switchWeapon3D(f) {
-    if (gameOver || f.hp <= 0) return;
-    f.weaponIndex = (f.weaponIndex + 1) % WEAPONS.length;
-    spawn3DParticles(f.x, 2.2, f.z, 0x38bdf8, 6);
-    renderSlots();
-  }
-
-  function handlePadInput(msg) {
-    const f = fighters.get(msg.playerId);
-    if (!f) return;
-    if (msg.state === "down") {
-      f.keys.add(msg.button);
-      if (msg.button === "A") fireWeapon3D(f);
-      if (msg.button === "B") dash3D(f);
-      if (msg.button === "SWITCH") switchWeapon3D(f);
-    } else if (msg.state === "up") {
-      f.keys.delete(msg.button);
-    }
-  }
-
-  function maybeDrop3D(x, z, isBoss) {
+  function maybeDrop(x, z, isBoss) {
     const r = Math.random();
     const kind = isBoss || r < 0.2 ? "upgrade" : r < 0.36 ? "heal" : r < 0.62 ? "gem" : null;
     if (!kind) return;
+    const color = kind === "upgrade" ? 0x38bdf8 : kind === "heal" ? 0x4ade80 : 0xfacc15;
     let mesh = null;
-    if (initThreeIfNeeded()) {
-      const color = kind === "upgrade" ? 0x38bdf8 : kind === "heal" ? 0x4ade80 : 0xfacc15;
+    if (use3D && scene) {
       mesh = new THREE.Mesh(
         new THREE.OctahedronGeometry(0.45, 0),
         new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35 })
@@ -508,28 +547,28 @@
       mesh.position.set(x, 0.8, z);
       scene.add(mesh);
     }
-    pickups.push({ x, z, kind, bobT: Math.random() * 5, mesh });
+    pickups.push({ x, z, kind, bobT: Math.random() * 5, color, mesh });
   }
 
-  function hitEnemy3D(idx, dmg, attacker) {
+  function hitEnemy(idx, dmg, attacker) {
     const e = enemies[idx];
     if (!e) return;
     e.hp -= dmg;
-    spawn3DParticles(e.x, 1.3, e.z, e.kind === "boss" ? 0xe879f9 : 0xef4444, 5);
+    spawnParticles(e.x, e.z, e.kind === "boss" ? 0xe879f9 : 0xef4444, 5);
     if (e.hp <= 0) {
       if (attacker) addScore(attacker, e.kind === "boss" ? 250 : e.kind === "tank" ? 45 : 20);
-      spawn3DParticles(e.x, 1.3, e.z, e.kind === "boss" ? 0xc084fc : 0xf97316, e.kind === "boss" ? 20 : 12);
-      maybeDrop3D(e.x, e.z, e.kind === "boss");
+      spawnParticles(e.x, e.z, e.kind === "boss" ? 0xc084fc : 0xf97316, e.kind === "boss" ? 20 : 12);
+      maybeDrop(e.x, e.z, e.kind === "boss");
       if (e.mesh && scene) scene.remove(e.mesh.root);
       enemies.splice(idx, 1);
     }
   }
 
-  function hitFighter3D(f, dmg) {
-    if (f.invuln > 0 || f.hp <= 0 || gameOver) return;
+  function hitFighter(f, dmg) {
+    if (f.invuln > 0 || f.hp <= 0 || gameOver || !matchStarted) return;
     f.hp = Math.max(0, f.hp - dmg);
     f.invuln = 0.85;
-    spawn3DParticles(f.x, 1.3, f.z, 0xef4444, 10);
+    spawnParticles(f.x, f.z, 0xef4444, 10);
     renderSlots();
   }
 
@@ -552,12 +591,13 @@
       return true;
     });
 
-    if (fighters.size === 0 || gameOver) return;
+    if (!matchStarted || gameOver || fighters.size === 0) return;
 
     const alive = Array.from(fighters.values()).filter((f) => f.hp > 0);
     if (alive.length === 0) {
       gameOver = true;
-      setOverlay(true, "STICKMAN TUMBANG!", "Klik 'Main Lagi' di atas untuk memulai Wave 1.");
+      matchStarted = false;
+      refreshOverlay();
       return;
     }
 
@@ -567,7 +607,7 @@
       if (f.dashTimer > 0) f.dashTimer = Math.max(0, f.dashTimer - dt);
       if (f.invuln > 0) f.invuln = Math.max(0, f.invuln - dt);
 
-      if (f.keys.has("A")) fireWeapon3D(f);
+      if (f.keys.has("A")) fireWeapon(f);
 
       let mx = 0, mz = 0;
       if (f.keys.has("LEFT")) mx -= 1;
@@ -606,7 +646,7 @@
     if (waveToSpawn > 0) {
       spawnTimer -= dt;
       if (spawnTimer <= 0 && enemies.length < 12) {
-        spawnEnemy3D();
+        spawnEnemy();
         waveToSpawn -= 1;
         spawnTimer = Math.max(0.4, 1.0 - wave * 0.05);
       }
@@ -642,7 +682,7 @@
           const baseAng = Math.atan2(dx, dz);
           for (const off of [-0.35, 0, 0.35]) {
             const ang = baseAng + off;
-            spawnProjectile3D(e.x, e.z + 1.2, Math.sin(ang) * 10, Math.cos(ang) * 10, 14, 0xe879f9, true);
+            spawnProjectile(e.x, e.z + 1.2, Math.sin(ang) * 10, Math.cos(ang) * 10, 14, 0xe879f9, true);
           }
         }
       } else {
@@ -656,7 +696,7 @@
           e.shootCd -= dt;
           if (e.shootCd <= 0) {
             e.shootCd = Math.max(1.2, 2.2 - wave * 0.07);
-            spawnProjectile3D(e.x, e.z, (dx / dist) * 11, (dz / dist) * 11, 11, 0xfb923c, true);
+            spawnProjectile(e.x, e.z, (dx / dist) * 11, (dz / dist) * 11, 11, 0xfb923c, true);
           }
         }
       }
@@ -670,7 +710,7 @@
 
       for (const f of alive) {
         if (Math.hypot(f.x - e.x, f.z - e.z) < e.r + 0.8) {
-          hitFighter3D(f, e.kind === "boss" ? 20 : 12);
+          hitFighter(f, e.kind === "boss" ? 20 : 12);
         }
       }
     }
@@ -690,7 +730,7 @@
         let hitF = false;
         for (const f of alive) {
           if (Math.hypot(f.x - pr.x, f.z - pr.z) < pr.r + 0.7) {
-            hitFighter3D(f, pr.dmg);
+            hitFighter(f, pr.dmg);
             hitF = true;
             break;
           }
@@ -705,7 +745,7 @@
           const e = enemies[i];
           if (Math.hypot(e.x - pr.x, e.z - pr.z) < pr.r + e.r) {
             const owner = fighters.get(pr.ownerId) || alive[0];
-            hitEnemy3D(i, pr.dmg, owner);
+            hitEnemy(i, pr.dmg, owner);
             hitE = true;
             break;
           }
@@ -738,7 +778,7 @@
           } else {
             addScore(f, 50);
           }
-          spawn3DParticles(pk.x, 1.0, pk.z, 0x38bdf8, 8);
+          spawnParticles(pk.x, pk.z, 0x38bdf8, 8);
           if (pk.mesh && scene) scene.remove(pk.mesh);
           return false;
         }
@@ -747,17 +787,97 @@
     });
   }
 
+  function render2D() {
+    if (!ctx2d) return;
+    ctx2d.fillStyle = "#060b16";
+    ctx2d.fillRect(0, 0, canvas2d.width, canvas2d.height);
+
+    const toPxX = (wx) => canvas2d.width / 2 + (wx / ARENA_HALF_W) * 380;
+    const toPxY = (wz) => canvas2d.height / 2 + (wz / ARENA_HALF_D) * 210;
+
+    ctx2d.strokeStyle = "#1e293b";
+    ctx2d.lineWidth = 2;
+    ctx2d.strokeRect(toPxX(-ARENA_HALF_W), toPxY(-ARENA_HALF_D), 760, 420);
+
+    for (const pk of pickups) {
+      ctx2d.fillStyle = "#38bdf8";
+      ctx2d.beginPath();
+      ctx2d.arc(toPxX(pk.x), toPxY(pk.z), 8, 0, Math.PI * 2);
+      ctx2d.fill();
+    }
+
+    for (const e of enemies) {
+      const hex = "#" + e.color.toString(16).padStart(6, "0");
+      ctx2d.strokeStyle = hex;
+      ctx2d.lineWidth = 3;
+      const px = toPxX(e.x);
+      const py = toPxY(e.z);
+      ctx2d.beginPath();
+      ctx2d.arc(px, py - 18, 7, 0, Math.PI * 2);
+      ctx2d.moveTo(px, py - 11);
+      ctx2d.lineTo(px, py + 6);
+      ctx2d.moveTo(px, py + 6);
+      ctx2d.lineTo(px - 8, py + 18);
+      ctx2d.moveTo(px, py + 6);
+      ctx2d.lineTo(px + 8, py + 18);
+      ctx2d.stroke();
+    }
+
+    for (const f of fighters.values()) {
+      if (f.hp <= 0) continue;
+      ctx2d.strokeStyle = f.color;
+      ctx2d.lineWidth = 3.2;
+      const px = toPxX(f.x);
+      const py = toPxY(f.z);
+      ctx2d.beginPath();
+      ctx2d.arc(px, py - 18, 7.5, 0, Math.PI * 2);
+      ctx2d.moveTo(px, py - 10.5);
+      ctx2d.lineTo(px, py + 6);
+      ctx2d.moveTo(px, py + 6);
+      ctx2d.lineTo(px - 8, py + 18);
+      ctx2d.moveTo(px, py + 6);
+      ctx2d.lineTo(px + 8, py + 18);
+      ctx2d.stroke();
+    }
+
+    for (const pr of projectiles) {
+      ctx2d.fillStyle = "#" + pr.color.toString(16).padStart(6, "0");
+      ctx2d.beginPath();
+      ctx2d.arc(toPxX(pr.x), toPxY(pr.z), 4.5, 0, Math.PI * 2);
+      ctx2d.fill();
+    }
+  }
+
   let last = performance.now();
   function animate(now) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
+    ensureRenderer();
     update(dt);
-    if (initThreeIfNeeded() && renderer && scene && camera) {
+
+    if (use3D && renderer && scene && camera) {
       renderer.render(scene, camera);
+    } else {
+      render2D();
     }
     requestAnimationFrame(animate);
   }
   requestAnimationFrame(animate);
+
+  function toggleFullscreen() {
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+      stageBox.classList.remove("pseudo-fullscreen");
+      return;
+    }
+    if (stageBox.requestFullscreen) {
+      stageBox.requestFullscreen().catch(() => {
+        stageBox.classList.toggle("pseudo-fullscreen");
+      });
+    } else {
+      stageBox.classList.toggle("pseudo-fullscreen");
+    }
+  }
 
   function getPadLink(code) {
     return `${location.origin}/pad?room=${encodeURIComponent(code)}`;
@@ -812,7 +932,7 @@
         padUrlEl.textContent = link;
         renderQr(link);
         syncFighters(msg.players || []);
-        resetGame();
+        prepareLobby();
         const nextUrl = new URL(location.href);
         nextUrl.searchParams.set("room", activeRoom);
         history.replaceState(null, "", nextUrl.toString());
@@ -828,8 +948,10 @@
   }
 
   updateHud();
-  renderSlots();
-  document.getElementById("restartBtn").addEventListener("click", resetGame);
+  refreshOverlay();
+  fullscreenBtn.addEventListener("click", toggleFullscreen);
+  startGameBtn.addEventListener("click", startMatch);
+  document.getElementById("restartBtn").addEventListener("click", startMatch);
   document.getElementById("newRoomBtn").addEventListener("click", () => {
     activeRoom = "";
     logEl.innerHTML = "";
