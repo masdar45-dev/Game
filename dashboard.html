@@ -3,17 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Turbo Lane 3D - Race Dashboard</title>
+  <title>Stickman Arcade Arena - HP Controller</title>
   <style>
     * { box-sizing: border-box; }
     body {
       margin: 0;
       font-family: system-ui, -apple-system, sans-serif;
-      background: #070b14;
+      background: #060a13;
       color: #e2e8f0;
       padding: 16px;
     }
-    .wrap { max-width: 1140px; margin: 0 auto; }
+    .wrap { max-width: 1180px; margin: 0 auto; }
     .top {
       display: flex;
       flex-wrap: wrap;
@@ -53,12 +53,12 @@
     .btn-primary:hover { background: #0369a1; }
     .main-grid {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 310px;
+      grid-template-columns: minmax(0, 1fr) 315px;
       gap: 16px;
       margin-top: 16px;
       align-items: start;
     }
-    @media (max-width: 900px) {
+    @media (max-width: 920px) {
       .main-grid { grid-template-columns: 1fr; }
     }
     .card {
@@ -69,9 +69,9 @@
     }
     canvas {
       width: 100%;
-      aspect-ratio: 16 / 10;
+      aspect-ratio: 860 / 520;
       display: block;
-      background: #090d16;
+      background: #080d18;
       border-radius: 10px;
       border: 1px solid #1e293b;
     }
@@ -104,7 +104,7 @@
       border: 1px dashed #334155;
       border-radius: 10px;
       padding: 10px;
-      min-height: 70px;
+      min-height: 74px;
     }
     .slot.active { border-style: solid; }
     .score-num { font-size: 18px; font-weight: 800; margin-top: 4px; }
@@ -115,7 +115,7 @@
       border-radius: 10px;
       padding: 8px;
       margin-top: 8px;
-      height: 135px;
+      height: 130px;
       overflow-y: auto;
     }
     .log-item { padding: 2px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.08); }
@@ -127,12 +127,12 @@
     <div class="top">
       <div>
         <div class="muted" id="connStatus">Menghubungkan ke server...</div>
-        <h2 style="margin: 2px 0 0;">Turbo Lane 3D (Pseudo-3D Racer)</h2>
+        <h2 style="margin: 2px 0 0;">Stickman Arcade Arena</h2>
       </div>
       <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px;">
         <span class="muted">Room:</span>
         <div class="room-badge" id="roomCode">----</div>
-        <button class="btn btn-primary" id="restartBtn">Balap Lagi</button>
+        <button class="btn btn-primary" id="restartBtn">Main Lagi</button>
         <button class="btn" id="newRoomBtn">Room Baru</button>
       </div>
     </div>
@@ -141,11 +141,12 @@
       <div class="card">
         <div class="hud-bar">
           <div>
-            <strong>HP Pad:</strong> <span class="muted">Kiri/Kanan = Setir • Turbo (A) = Ngebut • Rem (B) = Pelan</span>
+            <strong>HP Pad:</strong>
+            <span class="muted">D-Pad = Gerak • A = Serang/Tembak • B = Dash (Double-Tap B = Ganti Senjata)</span>
           </div>
-          <div id="raceHud" style="font-weight: 700; color: #38bdf8;">120 km/h • Best: 0</div>
+          <div id="hudSummary" style="font-weight: 700; color: #38bdf8;">Wave 1 • High Score: 0</div>
         </div>
-        <canvas id="gameCanvas" width="800" height="500"></canvas>
+        <canvas id="gameCanvas" width="860" height="520"></canvas>
       </div>
 
       <div style="display: flex; flex-direction: column; gap: 14px;">
@@ -159,7 +160,7 @@
         </div>
 
         <div class="card">
-          <h3 style="margin: 0; font-size: 15px;">Pembalap (<span id="playerCount">0</span>/4)</h3>
+          <h3 style="margin: 0; font-size: 15px;">Pemain (<span id="playerCount">0</span>/4)</h3>
           <div class="slots" id="slots"></div>
         </div>
 
@@ -174,448 +175,6 @@
     </div>
   </div>
 
-  <script>
-    const W = 800;
-    const H = 500;
-    const HORIZON_Y = 145;
-    const ROAD_BOTTOM_Y = H - 16;
-
-    const urlParams = new URLSearchParams(location.search);
-    let activeRoom = (urlParams.get("room") || "").trim().toUpperCase();
-
-    const connStatus = document.getElementById("connStatus");
-    const roomCodeEl = document.getElementById("roomCode");
-    const padUrlEl = document.getElementById("padUrl");
-    const slotsEl = document.getElementById("slots");
-    const playerCountEl = document.getElementById("playerCount");
-    const raceHudEl = document.getElementById("raceHud");
-    const logEl = document.getElementById("log");
-    const qrBox = document.getElementById("qrBox");
-    const canvas = document.getElementById("gameCanvas");
-    const ctx = canvas.getContext("2d");
-
-    let bestScore = Number(localStorage.getItem("turbo_lane_3d_best") || 0);
-
-    // racers: playerId -> { id, slot, name, color, xNorm (-1..1), hp, score, turbo, invuln, keys: Set }
-    const racers = new Map();
-    // obstacles: { z (0..1, 0=jauh, 1=dekat), laneNorm (-0.75..0.75), kind ("car" | "boost") }
-    let obstacles = [];
-    let roadOffset = 0;
-    let spawnTimer = 0.6;
-    let currentSpeedKmh = 120;
-    let gameOver = false;
-    let ws = null;
-
-    function updateHud() {
-      raceHudEl.textContent = `${Math.round(currentSpeedKmh)} km/h • Best: ${bestScore}`;
-    }
-
-    function makeRacer(p, idx = 0) {
-      const lanes = [-0.45, 0.45, -0.15, 0.15];
-      return {
-        id: p.id,
-        slot: p.slot,
-        name: p.name,
-        color: p.color,
-        xNorm: lanes[idx % lanes.length],
-        hp: 3,
-        score: 0,
-        turbo: 0,
-        invuln: 0,
-        keys: new Set()
-      };
-    }
-
-    function spawnObstacle() {
-      const laneChoices = [-0.62, -0.22, 0.22, 0.62];
-      const laneNorm = laneChoices[Math.floor(Math.random() * laneChoices.length)];
-      const kind = Math.random() < 0.22 ? "boost" : "car";
-      obstacles.push({ z: 0.02, laneNorm, kind });
-    }
-
-    function resetRace() {
-      gameOver = false;
-      obstacles = [];
-      spawnTimer = 0.35;
-      currentSpeedKmh = 120;
-
-      let idx = 0;
-      for (const r of racers.values()) {
-        const fresh = makeRacer(r, idx++);
-        fresh.keys = r.keys;
-        racers.set(r.id, fresh);
-      }
-      updateHud();
-      renderSlots();
-    }
-
-    function syncRacers(list = []) {
-      const ids = new Set(list.map((p) => p.id));
-      for (const id of Array.from(racers.keys())) {
-        if (!ids.has(id)) racers.delete(id);
-      }
-      list.forEach((p, idx) => {
-        if (!racers.has(p.id)) {
-          racers.set(p.id, makeRacer(p, idx));
-        } else {
-          const cur = racers.get(p.id);
-          cur.name = p.name;
-          cur.color = p.color;
-          cur.slot = p.slot;
-        }
-      });
-      if (racers.size > 0 && gameOver) {
-        resetRace();
-      } else {
-        renderSlots();
-      }
-    }
-
-    function renderSlots() {
-      const list = Array.from(racers.values()).sort((a, b) => a.slot - b.slot);
-      playerCountEl.textContent = list.length;
-      const bySlot = new Map(list.map((r) => [r.slot, r]));
-      let html = "";
-      for (let s = 1; s <= 4; s++) {
-        const r = bySlot.get(s);
-        if (r) {
-          const shield = "■".repeat(Math.max(0, r.hp)) || "KO";
-          html += `
-            <div class="slot active" style="border-color: ${r.color};">
-              <div style="font-weight: 700; color: ${r.color}; font-size: 13px;">${r.id} • ${r.name}</div>
-              <div class="score-num">${r.score} <span class="muted">pts</span></div>
-              <div class="muted">Shield: ${shield} ${r.turbo > 0 ? "• ⚡Turbo" : ""}</div>
-            </div>
-          `;
-        } else {
-          html += `
-            <div class="slot">
-              <div class="muted">Slot ${s}</div>
-              <div class="muted">Kosong</div>
-            </div>
-          `;
-        }
-      }
-      slotsEl.innerHTML = html;
-    }
-
-    function handleInput(msg) {
-      const r = racers.get(msg.playerId);
-      if (!r) return;
-      if (msg.state === "down") {
-        r.keys.add(msg.button);
-        if (msg.button === "A" && !gameOver && r.hp > 0) {
-          r.turbo = Math.max(r.turbo, 0.75);
-        }
-      } else if (msg.state === "up") {
-        r.keys.delete(msg.button);
-      }
-    }
-
-    function update(dt) {
-      if (racers.size === 0 || gameOver) {
-        roadOffset = (roadOffset + 40 * dt) % 1;
-        return;
-      }
-
-      const alive = Array.from(racers.values()).filter((r) => r.hp > 0);
-      if (alive.length === 0) {
-        gameOver = true;
-        return;
-      }
-
-      const anyTurbo = alive.some((r) => r.turbo > 0 || r.keys.has("A"));
-      const anyBrake = alive.some((r) => r.keys.has("B"));
-      const baseSpeed = anyTurbo ? 1.15 : anyBrake ? 0.42 : 0.72;
-      roadOffset = (roadOffset + baseSpeed * dt * 1.4) % 1;
-      currentSpeedKmh = anyTurbo ? 210 : anyBrake ? 65 : 130;
-      updateHud();
-
-      for (const r of alive) {
-        if (r.turbo > 0) r.turbo = Math.max(0, r.turbo - dt);
-        if (r.invuln > 0) r.invuln = Math.max(0, r.invuln - dt);
-
-        let steer = 0;
-        if (r.keys.has("LEFT")) steer -= 1;
-        if (r.keys.has("RIGHT")) steer += 1;
-
-        const steerSpeed = r.turbo > 0 ? 1.55 : 1.35;
-        r.xNorm = Math.max(-0.82, Math.min(0.82, r.xNorm + steer * steerSpeed * dt));
-
-        const gain = Math.round((r.turbo > 0 ? 45 : 20) * dt);
-        if (gain > 0) {
-          r.score += gain;
-          if (r.score > bestScore) {
-            bestScore = r.score;
-            localStorage.setItem("turbo_lane_3d_best", String(bestScore));
-          }
-          renderSlots();
-        }
-      }
-
-      spawnTimer -= dt * (anyTurbo ? 1.35 : 0.9);
-      if (spawnTimer <= 0) {
-        spawnObstacle();
-        spawnTimer = 0.55 + Math.random() * 0.45;
-      }
-
-      const nextObs = [];
-      for (const ob of obstacles) {
-        ob.z += baseSpeed * dt * 0.85;
-        if (ob.z > 1.15) continue;
-
-        // Cek tabrakan saat objek mendekati bagian depan (z antara 0.78 dan 0.98)
-        let hit = false;
-        if (ob.z >= 0.78 && ob.z <= 0.98) {
-          for (const r of alive) {
-            if (Math.abs(r.xNorm - ob.laneNorm) < 0.22) {
-              if (ob.kind === "boost") {
-                r.turbo = 1.1;
-                r.score += 30;
-                if (r.score > bestScore) {
-                  bestScore = r.score;
-                  localStorage.setItem("turbo_lane_3d_best", String(bestScore));
-                }
-                renderSlots();
-                hit = true;
-                break;
-              } else if (r.invuln <= 0) {
-                r.hp -= 1;
-                r.invuln = 1.0;
-                renderSlots();
-                hit = true;
-                break;
-              }
-            }
-          }
-        }
-        if (!hit) nextObs.push(ob);
-      }
-      obstacles = nextObs;
-    }
-
-    function roadMetricsAtZ(z) {
-      const clamped = Math.max(0, Math.min(1, z));
-      const y = HORIZON_Y + (ROAD_BOTTOM_Y - HORIZON_Y) * Math.pow(clamped, 1.35);
-      const topHalfW = 70;
-      const botHalfW = 355;
-      const halfW = topHalfW + (botHalfW - topHalfW) * Math.pow(clamped, 1.25);
-      const centerX = W / 2;
-      return { y, halfW, centerX };
-    }
-
-    function drawRoad() {
-      // Langit / horizon gradasi
-      const sky = ctx.createLinearGradient(0, 0, 0, HORIZON_Y);
-      sky.addColorStop(0, "#050814");
-      sky.addColorStop(1, "#172554");
-      ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, W, HORIZON_Y);
-
-      // Tanah samping
-      ctx.fillStyle = "#0b1320";
-      ctx.fillRect(0, HORIZON_Y, W, H - HORIZON_Y);
-
-      // Poligon jalan perspektif 3D
-      const top = roadMetricsAtZ(0);
-      const bot = roadMetricsAtZ(1);
-      ctx.beginPath();
-      ctx.moveTo(top.centerX - top.halfW, top.y);
-      ctx.lineTo(top.centerX + top.halfW, top.y);
-      ctx.lineTo(bot.centerX + bot.halfW, bot.y);
-      ctx.lineTo(bot.centerX - bot.halfW, bot.y);
-      ctx.closePath();
-      ctx.fillStyle = "#1e293b";
-      ctx.fill();
-
-      // Garis pinggir jalan
-      ctx.strokeStyle = "#38bdf8";
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(top.centerX - top.halfW, top.y);
-      ctx.lineTo(bot.centerX - bot.halfW, bot.y);
-      ctx.moveTo(top.centerX + top.halfW, top.y);
-      ctx.lineTo(bot.centerX + bot.halfW, bot.y);
-      ctx.stroke();
-
-      // Garis marka jalan bergerak
-      const stripes = 8;
-      for (let i = 0; i < stripes; i++) {
-        const zA = ((i + roadOffset) / stripes) % 1;
-        const zB = Math.min(1, zA + 0.05);
-        const mA = roadMetricsAtZ(zA);
-        const mB = roadMetricsAtZ(zB);
-
-        for (const laneSplit of [-0.33, 0.33]) {
-          ctx.strokeStyle = "rgba(248, 250, 252, 0.45)";
-          ctx.lineWidth = Math.max(1, zA * 4);
-          ctx.beginPath();
-          ctx.moveTo(mA.centerX + mA.halfW * laneSplit, mA.y);
-          ctx.lineTo(mB.centerX + mB.halfW * laneSplit, mB.y);
-          ctx.stroke();
-        }
-      }
-    }
-
-    function draw() {
-      ctx.clearRect(0, 0, W, H);
-      drawRoad();
-
-      // Urutkan rintangan dari jauh ke dekat (z kecil ke besar)
-      const sortedObs = [...obstacles].sort((a, b) => a.z - b.z);
-      for (const ob of sortedObs) {
-        const m = roadMetricsAtZ(ob.z);
-        const scale = 0.25 + ob.z * 0.95;
-        const boxW = 54 * scale;
-        const boxH = 34 * scale;
-        const cx = m.centerX + m.halfW * ob.laneNorm;
-        const cy = m.y - boxH * 0.65;
-
-        ctx.fillStyle = ob.kind === "boost" ? "#22c55e" : "#ef4444";
-        ctx.fillRect(cx - boxW / 2, cy - boxH / 2, boxW, boxH);
-        ctx.strokeStyle = "#f8fafc";
-        ctx.lineWidth = Math.max(1, 2 * scale);
-        ctx.strokeRect(cx - boxW / 2, cy - boxH / 2, boxW, boxH);
-      }
-
-      // Gambar mobil pemain di bagian depan jalan (z ~ 0.88)
-      const carRow = roadMetricsAtZ(0.88);
-      for (const r of racers.values()) {
-        if (r.hp <= 0) continue;
-        const cx = carRow.centerX + carRow.halfW * r.xNorm;
-        const cy = carRow.y - 24;
-        const cw = 48;
-        const ch = 28;
-
-        ctx.save();
-        if (r.invuln > 0) ctx.globalAlpha = 0.5;
-        if (r.turbo > 0) {
-          ctx.fillStyle = "#38bdf8";
-          ctx.fillRect(cx - 10, cy + ch / 2, 20, 12);
-        }
-        ctx.fillStyle = r.color;
-        ctx.fillRect(cx - cw / 2, cy - ch / 2, cw, ch);
-        ctx.strokeStyle = "#f8fafc";
-        ctx.lineWidth = 2;
-        ctx.strokeRect(cx - cw / 2, cy - ch / 2, cw, ch);
-        ctx.restore();
-
-        ctx.fillStyle = "#f8fafc";
-        ctx.font = "bold 12px system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText(`${r.id} • ${r.score}`, cx, cy - ch / 2 - 7);
-      }
-
-      if (racers.size === 0) {
-        ctx.fillStyle = "#e2e8f0";
-        ctx.font = "16px system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText("Hubungkan HP lewat tautan / QR Room untuk mulai balapan!", W / 2, HORIZON_Y + 90);
-      } else if (gameOver) {
-        ctx.fillStyle = "rgba(5, 8, 20, 0.78)";
-        ctx.fillRect(0, 0, W, H);
-        ctx.fillStyle = "#f87171";
-        ctx.font = "bold 32px system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText("Tabrakan Habis!", W / 2, H / 2 - 12);
-        ctx.fillStyle = "#e2e8f0";
-        ctx.font = "15px system-ui, sans-serif";
-        ctx.fillText("Klik 'Balap Lagi' di atas untuk memulai putaran baru.", W / 2, H / 2 + 24);
-      }
-    }
-
-    let last = performance.now();
-    function loop(now) {
-      const dt = Math.min(0.05, (now - last) / 1000);
-      last = now;
-      update(dt);
-      draw();
-      requestAnimationFrame(loop);
-    }
-    requestAnimationFrame(loop);
-
-    function getPadLink(code) {
-      return `${location.origin}/pad?room=${encodeURIComponent(code)}`;
-    }
-
-    function renderQr(link) {
-      qrBox.innerHTML = "";
-      qrBox.style.display = "block";
-      const img = document.createElement("img");
-      img.width = 72;
-      img.height = 72;
-      img.alt = "QR Code";
-      img.src = `https://api.qrserver.com/v1/create-qr-code/?size=72x72&data=${encodeURIComponent(link)}`;
-      img.onerror = () => { qrBox.style.display = "none"; };
-      qrBox.appendChild(img);
-    }
-
-    function addLog(text, color = "#e2e8f0") {
-      const div = document.createElement("div");
-      div.className = "log-item";
-      div.style.color = color;
-      div.textContent = `[${new Date().toLocaleTimeString()}] ${text}`;
-      logEl.prepend(div);
-      if (logEl.children.length > 100) logEl.removeChild(logEl.lastChild);
-    }
-
-    function connect(roomParam) {
-      if (ws) {
-        ws.onclose = null;
-        ws.close();
-      }
-      const wsProto = location.protocol === "https:" ? "wss:" : "ws:";
-      const qs = roomParam ? `&room=${encodeURIComponent(roomParam)}` : "";
-      ws = new WebSocket(`${wsProto}//${location.host}/?role=dashboard${qs}`);
-
-      ws.onopen = () => { connStatus.textContent = "Terhubung ke server"; };
-      ws.onclose = () => {
-        connStatus.textContent = "Terputus, menghubungkan ulang...";
-        setTimeout(() => connect(activeRoom), 1500);
-      };
-
-      ws.onmessage = (event) => {
-        const msg = JSON.parse(event.data);
-        if (msg.type === "room_init") {
-          activeRoom = msg.roomCode;
-          roomCodeEl.textContent = activeRoom;
-          const link = getPadLink(activeRoom);
-          padUrlEl.textContent = link;
-          renderQr(link);
-          syncRacers(msg.players || []);
-          resetRace();
-          const nextUrl = new URL(location.href);
-          nextUrl.searchParams.set("room", activeRoom);
-          history.replaceState(null, "", nextUrl.toString());
-        } else if (msg.type === "players") {
-          syncRacers(msg.players || []);
-        } else if (msg.type === "input") {
-          handleInput(msg);
-          addLog(`${msg.playerId} → ${msg.button} [${msg.state}]`, msg.color || "#e2e8f0");
-        } else if (msg.type === "clear_log") {
-          logEl.innerHTML = "";
-        }
-      };
-    }
-
-    updateHud();
-    document.getElementById("restartBtn").addEventListener("click", resetRace);
-    document.getElementById("newRoomBtn").addEventListener("click", () => {
-      activeRoom = "";
-      logEl.innerHTML = "";
-      connect("");
-    });
-    document.getElementById("copyBtn").addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(padUrlEl.textContent);
-        addLog("Tautan HP disalin.", "#38bdf8");
-      } catch (_) {}
-    });
-    document.getElementById("clearBtn").addEventListener("click", () => {
-      logEl.innerHTML = "";
-    });
-
-    connect(activeRoom);
-  </script>
+  <script src="/game.js"></script>
 </body>
 </html>
