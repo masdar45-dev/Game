@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Stickman Arcade Arena - HP Controller</title>
+  <title>Stickman 3D Arena - HP Controller</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -67,14 +67,33 @@
       border-radius: 14px;
       padding: 14px;
     }
-    canvas {
+    .stage-box {
+      position: relative;
       width: 100%;
-      aspect-ratio: 860 / 520;
-      display: block;
-      background: #080d18;
+      aspect-ratio: 16 / 10;
+      background: #050811;
       border-radius: 10px;
       border: 1px solid #1e293b;
+      overflow: hidden;
     }
+    .stage-box canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .overlay-msg {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: rgba(5, 8, 17, 0.72);
+      text-align: center;
+      padding: 20px;
+      pointer-events: none;
+    }
+    .overlay-msg.hidden { display: none; }
     .hud-bar {
       display: flex;
       flex-wrap: wrap;
@@ -127,7 +146,7 @@
     <div class="top">
       <div>
         <div class="muted" id="connStatus">Menghubungkan ke server...</div>
-        <h2 style="margin: 2px 0 0;">Stickman Arcade Arena</h2>
+        <h2 style="margin: 2px 0 0;">Stickman 3D Arena</h2>
       </div>
       <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px;">
         <span class="muted">Room:</span>
@@ -142,11 +161,16 @@
         <div class="hud-bar">
           <div>
             <strong>HP Pad:</strong>
-            <span class="muted">D-Pad = Gerak • A = Serang/Tembak • B = Dash (Double-Tap B = Ganti Senjata)</span>
+            <span class="muted">D-Pad = Gerak 3D • A = Tembak/Serang • B = Dash • Switch = Ganti Senjata</span>
           </div>
           <div id="hudSummary" style="font-weight: 700; color: #38bdf8;">Wave 1 • High Score: 0</div>
         </div>
-        <canvas id="gameCanvas" width="860" height="520"></canvas>
+        <div class="stage-box" id="stageBox">
+          <div class="overlay-msg" id="overlayMsg">
+            <div id="overlayTitle" style="font-size: 26px; font-weight: 800; color: #38bdf8;">Hubungkan HP untuk Mulai</div>
+            <div id="overlaySub" style="margin-top: 8px; font-size: 14px; color: #cbd5e1;">Buka tautan / scan QR Room di HP Anda</div>
+          </div>
+        </div>
       </div>
 
       <div style="display: flex; flex-direction: column; gap: 14px;">
@@ -175,6 +199,7 @@
     </div>
   </div>
 
+  <script src="https://unpkg.com/three@0.169.0/build/three.min.js"></script>
   <script src="/game.js"></script>
 </body>
 </html>
