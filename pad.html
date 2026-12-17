@@ -3,311 +3,488 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stickman Pad - HP Controller</title>
+  <title>Pad HP — Monopoli Nusantara</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
   <style>
-    * {
-      box-sizing: border-box;
-      touch-action: none;
-      user-select: none;
-      -webkit-user-select: none;
-      -webkit-touch-callout: none;
-    }
-    html, body {
-      margin: 0;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      background: #060a13;
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background-color: #020617;
       color: #f8fafc;
-      font-family: system-ui, -apple-system, sans-serif;
-    }
-    .app {
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      height: 100%;
-      padding: 14px;
-    }
-    .header {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      background: #111827;
-      border: 1px solid #1e293b;
-      border-radius: 12px;
-      padding: 10px 14px;
-      font-size: 13px;
-    }
-    .join-box {
-      display: flex;
-      gap: 6px;
-      align-items: center;
-    }
-    input {
-      background: #0f172a;
-      color: #f8fafc;
-      border: 1px solid #334155;
-      border-radius: 8px;
-      padding: 6px 10px;
-      font-size: 13px;
-      touch-action: manipulation;
-      user-select: text;
-      -webkit-user-select: text;
-    }
-    .join-btn {
-      background: #0284c7;
-      color: #fff;
-      border: none;
-      border-radius: 8px;
-      padding: 7px 12px;
-      font-size: 13px;
-      font-weight: 600;
       touch-action: manipulation;
     }
-    .utility-bar {
-      display: flex;
-      justify-content: center;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin-top: 8px;
+    ::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
     }
-    .start-btn {
-      background: #16a34a;
-      color: #fff;
-      border: 1px solid #22c55e;
-      border-radius: 10px;
-      padding: 8px 14px;
-      font-size: 12px;
-      font-weight: 800;
-      letter-spacing: 0.4px;
-      box-shadow: 0 3px 0 #020617;
-    }
-    .switch-btn {
-      background: #1e293b;
-      color: #7dd3fc;
-      border: 1px solid #38bdf8;
-      border-radius: 10px;
-      padding: 8px 14px;
-      font-size: 12px;
-      font-weight: 700;
-      letter-spacing: 0.4px;
-      box-shadow: 0 3px 0 #020617;
-    }
-    .switch-btn.pressed, .start-btn.pressed {
-      transform: translateY(2px);
-      box-shadow: 0 1px 0 #020617;
-    }
-    .controls {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 16px;
-      margin: auto 0;
-      padding: 6px;
-    }
-    .dpad {
-      display: grid;
-      grid-template-columns: repeat(3, 68px);
-      grid-template-rows: repeat(3, 68px);
-      gap: 6px;
-    }
-    .dpad-btn {
-      background: #1e293b;
-      color: #f8fafc;
-      border: 1px solid #334155;
-      border-radius: 14px;
-      font-size: 20px;
-      font-weight: 700;
-      box-shadow: 0 4px 0 #020617;
-    }
-    .dpad-btn.pressed {
-      background: #38bdf8;
-      color: #060a13;
-      transform: translateY(2px);
-      box-shadow: 0 2px 0 #020617;
-    }
-    .empty { visibility: hidden; }
-    .action-btns {
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-    .act-btn {
-      width: 98px;
-      height: 86px;
-      border-radius: 20px;
-      border: 1px solid #334155;
-      color: #fff;
-      font-weight: 800;
-      box-shadow: 0 5px 0 #020617;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 2px;
-    }
-    .act-btn.pressed {
-      transform: translateY(2px);
-      box-shadow: 0 3px 0 #020617;
-      filter: brightness(1.18);
-    }
-    .btn-a { background: #16a34a; border-color: #22c55e; }
-    .btn-b { background: #d97706; border-color: #f59e0b; }
-    .sub-lbl { font-size: 10px; letter-spacing: 0.5px; opacity: 0.92; }
-    .badge {
-      padding: 3px 8px;
-      border-radius: 999px;
-      font-weight: 700;
-      background: #1e293b;
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 9999px;
     }
   </style>
 </head>
-<body>
-  <div class="app">
-    <div>
-      <div class="header">
-        <div>
-          <span class="badge" id="slotBadge">Menunggu</span>
-          <span id="statusText" style="margin-left: 6px; color: #94a3b8;">Masukkan kode room</span>
-        </div>
-        <form class="join-box" id="joinForm">
-          <input id="roomInput" type="text" maxlength="6" placeholder="ROOM" style="width: 78px; text-transform: uppercase;" />
-          <input id="nameInput" type="text" maxlength="14" placeholder="Nama" style="width: 96px;" />
-          <button class="join-btn" type="submit">Masuk</button>
-        </form>
-      </div>
+<body class="min-h-dvh w-full flex flex-col bg-slate-950 text-slate-100 select-none">
 
-      <div class="utility-bar">
-        <button class="start-btn" data-btn="START" type="button">▶ MULAI GAME</button>
-        <button class="switch-btn" data-btn="SWITCH" type="button">⚔ GANTI SENJATA</button>
-      </div>
+  <!-- Toast Banner -->
+  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 w-[92%] max-w-md pointer-events-none"></div>
+
+  <!-- Top Bar (Room Code + Fullscreen Toggle) -->
+  <header class="w-full px-4 py-3 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between gap-2">
+    <div class="flex items-center gap-2 min-w-0">
+      <span id="ws-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0"></span>
+      <span class="font-extrabold text-sm sm:text-base tracking-tight text-white truncate">PAD MONOPOLI</span>
+      <span id="ws-status-text" class="text-[11px] text-slate-400 hidden sm:inline">Menghubungkan...</span>
     </div>
 
-    <div class="controls">
-      <div class="dpad">
-        <div class="empty"></div>
-        <button class="dpad-btn" data-btn="UP" type="button">▲</button>
-        <div class="empty"></div>
-        <button class="dpad-btn" data-btn="LEFT" type="button">◀</button>
-        <div class="empty"></div>
-        <button class="dpad-btn" data-btn="RIGHT" type="button">▶</button>
-        <div class="empty"></div>
-        <button class="dpad-btn" data-btn="DOWN" type="button">▼</button>
-        <div class="empty"></div>
-      </div>
-
-      <div class="action-btns">
-        <button class="act-btn btn-a" data-btn="A" type="button">
-          <span style="font-size: 20px;">A</span>
-          <span class="sub-lbl">SERANG / TEMBAK</span>
-        </button>
-        <button class="act-btn btn-b" data-btn="B" type="button">
-          <span style="font-size: 20px;">B</span>
-          <span class="sub-lbl">DASH</span>
-        </button>
-      </div>
+    <div class="flex items-center gap-2">
+      <label for="room-input" class="text-[11px] font-semibold text-slate-400">ROOM</label>
+      <input
+        id="room-input"
+        type="text"
+        value="NUSA88"
+        maxlength="10"
+        oninput="handleRoomChange(this.value)"
+        class="w-24 px-2.5 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-mono font-bold text-amber-300 uppercase text-center focus:outline-none focus:border-emerald-400"
+      />
+      <button
+        id="btn-fullscreen"
+        type="button"
+        onclick="toggleFullscreen()"
+        class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-bold text-slate-100 border border-slate-700 transition"
+        title="Mode Layar Penuh"
+      >
+        ⛶ Fullscreen
+      </button>
     </div>
-  </div>
+  </header>
+
+  <!-- Main Fullscreen Pad Container -->
+  <main class="flex-1 w-full max-w-xl mx-auto p-3 sm:p-4 flex flex-col justify-between gap-3.5">
+
+    <!-- Step 1: 4 Player Slot Selector -->
+    <section class="bg-slate-900/80 border border-slate-800 rounded-2xl p-3">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Pilih Slot HP (1–4 Pemain)</span>
+        <span id="active-turn-indicator" class="text-[11px] font-bold text-emerald-400">Giliran: -</span>
+      </div>
+      <div id="slot-buttons" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <!-- Rendered by JS -->
+      </div>
+    </section>
+
+    <!-- Step 2: Active Player Wallet & Position Card -->
+    <section id="player-info-card" class="bg-gradient-to-br from-slate-900 to-slate-900/70 border border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-3 shadow-lg">
+      <!-- Rendered by JS -->
+    </section>
+
+    <!-- Step 3: Big Touch Action Buttons -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <button
+        id="btn-roll"
+        type="button"
+        onclick="sendAction('ROLL_DICE')"
+        class="py-5 px-5 rounded-2xl font-black text-lg tracking-wide bg-gradient-to-r from-emerald-400 to-teal-500 hover:from-emerald-300 hover:to-teal-400 disabled:opacity-35 disabled:cursor-not-allowed text-slate-950 shadow-xl active:scale-[0.98] transition flex items-center justify-center gap-2.5"
+      >
+        <span class="text-2xl">🎲</span>
+        <span>LEMPAR DADU</span>
+      </button>
+
+      <button
+        id="btn-end-turn"
+        type="button"
+        onclick="sendAction('END_TURN')"
+        class="py-5 px-5 rounded-2xl font-extrabold text-base bg-slate-800 hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed text-white border border-slate-600 active:scale-[0.98] transition flex items-center justify-center gap-2"
+      >
+        <span>⏭️</span>
+        <span>AKHIRI GILIRAN</span>
+      </button>
+    </section>
+
+    <!-- Step 4: Contextual Tile Action (Buy Property / Event Info) -->
+    <section id="context-box" class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 min-h-[76px] flex items-center justify-between gap-3">
+      <!-- Rendered by JS -->
+    </section>
+
+    <!-- Step 5: Owned Properties & Build House -->
+    <section class="bg-slate-900/80 border border-slate-800 rounded-2xl p-3.5 flex-1 flex flex-col min-h-[160px]">
+      <div class="flex items-center justify-between mb-2">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">Properti & Bangun Rumah</h2>
+        <span class="text-[11px] text-slate-400">Biaya: Rp 100.000</span>
+      </div>
+      <div id="owned-properties-list" class="flex-1 overflow-y-auto space-y-2 pr-1">
+        <!-- Rendered by JS -->
+      </div>
+    </section>
+
+  </main>
 
   <script>
-    const params = new URLSearchParams(location.search);
-    const roomInput = document.getElementById("roomInput");
-    const nameInput = document.getElementById("nameInput");
-    const slotBadge = document.getElementById("slotBadge");
-    const statusText = document.getElementById("statusText");
+    // =========================================================================
+    // BOARD & CONSTANTS (Synced with Dashboard & Server)
+    // =========================================================================
+    const TILES = [
+      { id: 0, name: "START", type: "start", group: "START", price: 0, rent: 0 },
+      { id: 1, name: "Yogyakarta", type: "property", group: "Jawa", price: 140000, rent: 45000 },
+      { id: 2, name: "Bandung", type: "property", group: "Jawa", price: 160000, rent: 55000 },
+      { id: 3, name: "Dana Umum", type: "chance", group: "EVENT", price: 0, rent: 0 },
+      { id: 4, name: "Surabaya", type: "property", group: "Jawa", price: 180000, rent: 65000 },
+      { id: 5, name: "Stasiun Gambir", type: "station", group: "TRANSPORT", price: 220000, rent: 85000 },
+      { id: 6, name: "Medan", type: "property", group: "Sumatera", price: 200000, rent: 75000 },
+      { id: 7, name: "Palembang", type: "property", group: "Sumatera", price: 200000, rent: 75000 },
+      { id: 8, name: "PENJARA / KUNJUNGAN", type: "jail", group: "JAIL", price: 0, rent: 0 },
+      { id: 9, name: "Padang", type: "property", group: "Sumatera", price: 220000, rent: 85000 },
+      { id: 10, name: "Batam", type: "property", group: "Sumatera", price: 240000, rent: 95000 },
+      { id: 11, name: "Pajak Kota", type: "tax", group: "TAX", price: 0, rent: 100000 },
+      { id: 12, name: "Makassar", type: "property", group: "Sulawesi", price: 260000, rent: 105000 },
+      { id: 13, name: "Pelabuhan Bitung", type: "station", group: "TRANSPORT", price: 240000, rent: 95000 },
+      { id: 14, name: "Manado", type: "property", group: "Sulawesi", price: 280000, rent: 115000 },
+      { id: 15, name: "PARKIR BEBAS", type: "freeparking", group: "FREE", price: 0, rent: 0 },
+      { id: 16, name: "Balikpapan", type: "property", group: "Kalimantan", price: 300000, rent: 125000 },
+      { id: 17, name: "Kesempatan", type: "chance", group: "EVENT", price: 0, rent: 0 },
+      { id: 18, name: "Pontianak", type: "property", group: "Kalimantan", price: 300000, rent: 125000 },
+      { id: 19, name: "Banjarmasin", type: "property", group: "Kalimantan", price: 320000, rent: 135000 },
+      { id: 20, name: "Bandara Ngurah Rai", type: "station", group: "TRANSPORT", price: 280000, rent: 110000 },
+      { id: 21, name: "Ubud", type: "property", group: "Bali & Nusa", price: 350000, rent: 150000 },
+      { id: 22, name: "MASUK PENJARA", type: "gotojail", group: "GOTOJAIL", price: 0, rent: 0 },
+      { id: 23, name: "Seminyak", type: "property", group: "Bali & Nusa", price: 370000, rent: 160000 },
+      { id: 24, name: "Lombok", type: "property", group: "Bali & Nusa", price: 390000, rent: 170000 },
+      { id: 25, name: "Pajak Mewah", type: "tax", group: "TAX", price: 0, rent: 150000 },
+      { id: 26, name: "Labuan Bajo", type: "property", group: "Papua & Timur", price: 420000, rent: 185000 },
+      { id: 27, name: "Raja Ampat", type: "property", group: "Papua & Timur", price: 460000, rent: 210000 }
+    ];
 
-    roomInput.value = (params.get("room") || "").trim().toUpperCase();
-    nameInput.value = (params.get("name") || "").trim();
-
+    const HOUSE_COST = 100000;
+    const urlParams = new URLSearchParams(window.location.search);
+    let roomCode = (urlParams.get("room") || "NUSA88").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10) || "NUSA88";
+    let selectedSlot = Math.max(0, Math.min(3, Number(urlParams.get("slot") || 0)));
+    let gameState = null;
     let ws = null;
-    const activeButtons = new Set();
+    const channel = new BroadcastChannel("monopoli_nusantara_relay_v1");
 
-    function sendInput(button, state) {
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ type: "input", button, state }));
+    // =========================================================================
+    // FULLSCREEN & UI HELPERS
+    // =========================================================================
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {
+          showToast("Mode layar penuh tidak didukung di browser ini.", "warn");
+        });
+      } else {
+        document.exitFullscreen().catch(() => {});
       }
     }
 
-    function connectPad() {
-      const room = roomInput.value.trim().toUpperCase();
-      const name = nameInput.value.trim();
+    document.addEventListener("fullscreenchange", () => {
+      const btn = document.getElementById("btn-fullscreen");
+      btn.textContent = document.fullscreenElement ? "✕ Keluar Full" : "⛶ Fullscreen";
+    });
 
-      if (!room) {
-        statusText.textContent = "Isi kode room terlebih dahulu.";
+    function formatRupiah(amount) {
+      return "Rp " + Number(amount || 0).toLocaleString("id-ID");
+    }
+
+    function getTileRent(tile, prop) {
+      if (!prop) return 0;
+      const mult = 1 + (prop.houses || 0) * 0.65;
+      return Math.round((tile.rent * mult) / 5000) * 5000;
+    }
+
+    function showToast(msg, type = "info") {
+      const container = document.getElementById("toast-container");
+      const el = document.createElement("div");
+      const palette = {
+        info: "bg-slate-900 border-slate-700 text-slate-100",
+        success: "bg-emerald-950 border-emerald-500/60 text-emerald-200",
+        warn: "bg-amber-950 border-amber-500/60 text-amber-200",
+        danger: "bg-rose-950 border-rose-500/60 text-rose-200"
+      };
+      el.className = `px-4 py-2.5 rounded-2xl border shadow-2xl text-xs font-bold text-center transition-all ${palette[type] || palette.info}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = "0";
+        setTimeout(() => el.remove(), 250);
+      }, 2400);
+    }
+
+    // =========================================================================
+    // WEBSOCKET & LOCAL BROADCAST RELAY
+    // =========================================================================
+    function getWsEndpoint() {
+      const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+      return `${protocol}//${window.location.host}`;
+    }
+
+    function connectRelay() {
+      if (ws) {
+        try { ws.close(); } catch (e) {}
+      }
+
+      const dot = document.getElementById("ws-dot");
+      const statusText = document.getElementById("ws-status-text");
+      dot.className = "w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0";
+      statusText.textContent = "Menghubungkan...";
+
+      try {
+        ws = new WebSocket(getWsEndpoint());
+        ws.onopen = () => {
+          dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0";
+          statusText.textContent = "Terhubung ke Server";
+          ws.send(JSON.stringify({
+            event: "JOIN_ROOM",
+            roomCode,
+            role: "pad",
+            slotIndex: selectedSlot
+          }));
+        };
+        ws.onmessage = (event) => {
+          try {
+            const msg = JSON.parse(event.data);
+            if (msg.roomCode === roomCode && msg.state) {
+              gameState = msg.state;
+              renderPad();
+            }
+            if (msg.toast) {
+              showToast(msg.toast.message, msg.toast.type || "info");
+            }
+          } catch (err) {
+            console.error("Parse error:", err);
+          }
+        };
+        ws.onclose = () => {
+          dot.className = "w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0";
+          statusText.textContent = "Terputus (Mode Lokal)";
+        };
+        ws.onerror = () => {
+          dot.className = "w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0";
+          statusText.textContent = "Relay Lokal Aktif";
+        };
+      } catch (e) {
+        dot.className = "w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0";
+        statusText.textContent = "Relay Lokal Aktif";
+      }
+    }
+
+    channel.onmessage = (event) => {
+      const data = event.data;
+      if (!data || data.roomCode !== roomCode || !data.state) return;
+      gameState = data.state;
+      renderPad();
+    };
+
+    function handleRoomChange(val) {
+      roomCode = (val || "NUSA88").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10) || "NUSA88";
+      document.getElementById("room-input").value = roomCode;
+      connectRelay();
+    }
+
+    function sendAction(type, payload = {}) {
+      const message = {
+        event: "GAME_ACTION",
+        roomCode,
+        action: {
+          type,
+          slotIndex: selectedSlot,
+          ...payload
+        }
+      };
+
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify(message));
+      } else {
+        // Fallback local broadcast if server is not yet running
+        channel.postMessage(message);
+        showToast("Perintah dikirim ke relay lokal.", "info");
+      }
+    }
+
+    // =========================================================================
+    // RENDER PAD UI
+    // =========================================================================
+    function renderPad() {
+      document.getElementById("room-input").value = roomCode;
+
+      if (!gameState || !Array.isArray(gameState.players)) {
+        document.getElementById("slot-buttons").innerHTML = "";
+        for (let i = 0; i < 4; i++) {
+          const active = i === selectedSlot;
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.onclick = () => {
+            selectedSlot = i;
+            if (ws && ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({ event: "JOIN_ROOM", roomCode, role: "pad", slotIndex: selectedSlot }));
+            }
+            renderPad();
+          };
+          btn.className = `py-2.5 px-3 rounded-xl text-xs font-extrabold border transition ${
+            active ? "bg-white text-slate-950 border-white" : "bg-slate-800 text-slate-300 border-slate-700"
+          }`;
+          btn.textContent = `HP ${i + 1}`;
+          document.getElementById("slot-buttons").appendChild(btn);
+        }
+
+        document.getElementById("player-info-card").innerHTML = `
+          <div>
+            <div class="text-sm font-extrabold text-white">Slot HP ${selectedSlot + 1} Siap</div>
+            <div class="text-xs text-slate-400">Menunggu state permainan dari Dashboard Laptop...</div>
+          </div>
+          <div class="text-sm font-black text-emerald-400">Rp 1.500.000</div>
+        `;
+        document.getElementById("btn-roll").disabled = false;
+        document.getElementById("btn-end-turn").disabled = false;
+        document.getElementById("context-box").innerHTML = `<span class="text-xs text-slate-400">Hubungkan ke room <strong class="text-amber-300">${roomCode}</strong> yang sama dengan Dashboard.</span>`;
+        document.getElementById("owned-properties-list").innerHTML = `<div class="text-xs text-slate-500 text-center py-4">Belum ada data properti.</div>`;
         return;
       }
 
-      if (ws) {
-        ws.onclose = null;
-        ws.close();
+      if (selectedSlot >= gameState.players.length) {
+        selectedSlot = 0;
       }
 
-      activeButtons.clear();
-      document.querySelectorAll(".pressed").forEach((b) => b.classList.remove("pressed"));
+      const currentTurnPlayer = gameState.players[gameState.currentPlayerIndex];
+      document.getElementById("active-turn-indicator").textContent =
+        currentTurnPlayer ? `Giliran: ${currentTurnPlayer.name}` : "Giliran: -";
 
-      const wsProto = location.protocol === "https:" ? "wss:" : "ws:";
-      const qs = `role=pad&room=${encodeURIComponent(room)}&name=${encodeURIComponent(name)}`;
-      ws = new WebSocket(`${wsProto}//${location.host}/?${qs}`);
-      statusText.textContent = `Menghubungkan ke room ${room}...`;
-
-      ws.onmessage = (event) => {
-        const msg = JSON.parse(event.data);
-        if (msg.type === "welcome") {
-          slotBadge.textContent = `${msg.player.id} • ${msg.player.name}`;
-          slotBadge.style.background = msg.player.color;
-          slotBadge.style.color = "#060a13";
-          statusText.textContent = `Terhubung ke room ${msg.roomCode}`;
-        } else if (msg.type === "error") {
-          slotBadge.textContent = "Gagal";
-          slotBadge.style.background = "#7f1d1d";
-          slotBadge.style.color = "#fecaca";
-          statusText.textContent = msg.message;
-        }
-      };
-
-      ws.onclose = (ev) => {
-        if (ev.code !== 4003 && ev.code !== 4004) {
-          statusText.textContent = "Terputus dari server.";
-        }
-      };
-    }
-
-    document.getElementById("joinForm").addEventListener("submit", (e) => {
-      e.preventDefault();
-      connectPad();
-    });
-
-    document.querySelectorAll("[data-btn]").forEach((btn) => {
-      const code = btn.dataset.btn;
-
-      btn.addEventListener("pointerdown", (e) => {
-        e.preventDefault();
-        btn.setPointerCapture(e.pointerId);
-        if (!activeButtons.has(code)) {
-          activeButtons.add(code);
-          btn.classList.add("pressed");
-          sendInput(code, "down");
-        }
+      // Render 4 slot buttons
+      const slotWrap = document.getElementById("slot-buttons");
+      slotWrap.innerHTML = "";
+      gameState.players.forEach((p, idx) => {
+        const isSelected = idx === selectedSlot;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.onclick = () => {
+          selectedSlot = idx;
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ event: "JOIN_ROOM", roomCode, role: "pad", slotIndex: selectedSlot }));
+          }
+          renderPad();
+        };
+        btn.className = `py-2.5 px-3 rounded-xl text-xs font-extrabold border transition flex items-center justify-center gap-1.5 ${
+          isSelected
+            ? "bg-white text-slate-950 border-white shadow"
+            : "bg-slate-800/90 text-slate-300 border-slate-700"
+        }`;
+        btn.innerHTML = `
+          <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${p.colorHex}"></span>
+          <span class="truncate">${p.name}</span>
+        `;
+        slotWrap.appendChild(btn);
       });
 
-      const releaseBtn = (e) => {
-        e.preventDefault();
-        if (activeButtons.has(code)) {
-          activeButtons.delete(code);
-          btn.classList.remove("pressed");
-          sendInput(code, "up");
-        }
-      };
+      const player = gameState.players[selectedSlot];
+      const isMyTurn = gameState.currentPlayerIndex === selectedSlot && !player.bankrupt;
+      const tile = TILES[player.position] || TILES[0];
 
-      btn.addEventListener("pointerup", releaseBtn);
-      btn.addEventListener("pointercancel", releaseBtn);
-    });
+      document.getElementById("player-info-card").innerHTML = `
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span class="w-3.5 h-3.5 rounded-full shrink-0" style="background:${player.colorHex}"></span>
+            <h1 class="text-base font-black text-white truncate">${player.name}</h1>
+          </div>
+          <p class="text-xs text-slate-400 mt-0.5 truncate">Petak: <strong class="text-slate-200">${tile.name}</strong></p>
+        </div>
+        <div class="text-right shrink-0">
+          <div class="text-base font-black text-emerald-400">${formatRupiah(player.money)}</div>
+          <span class="inline-block mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full ${
+            player.bankrupt
+              ? "bg-rose-500/20 text-rose-300"
+              : isMyTurn
+              ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+              : "bg-slate-800 text-slate-400"
+          }">
+            ${player.bankrupt ? "OUT" : isMyTurn ? "GILIRAN ANDA" : "MENUNGGU"}
+          </span>
+        </div>
+      `;
 
-    if (roomInput.value) {
-      connectPad();
+      document.getElementById("btn-roll").disabled = !isMyTurn || gameState.isRolling || gameState.hasRolledThisTurn;
+      document.getElementById("btn-end-turn").disabled = !isMyTurn || gameState.isRolling;
+
+      // Context action (Buy property)
+      const ctxEl = document.getElementById("context-box");
+      const prop = gameState.ownership?.[tile.id];
+
+      if ((tile.type === "property" || tile.type === "station") && !prop) {
+        const canBuy = isMyTurn && player.money >= tile.price;
+        ctxEl.innerHTML = `
+          <div>
+            <div class="text-[11px] font-bold uppercase text-amber-300">Properti Kosong</div>
+            <div class="text-sm font-extrabold text-white">${tile.name} • ${formatRupiah(tile.price)}</div>
+          </div>
+          <button
+            type="button"
+            onclick="sendAction('BUY_TILE', { tileId: ${tile.id} })"
+            ${!canBuy ? "disabled" : ""}
+            class="px-4 py-3 rounded-xl text-xs font-black bg-amber-400 hover:bg-amber-300 disabled:opacity-35 text-slate-950 active:scale-95 transition shrink-0"
+          >
+            BELI
+          </button>
+        `;
+      } else {
+        ctxEl.innerHTML = `
+          <div class="text-xs text-slate-300 leading-relaxed">
+            ${gameState.lastCardMessage || `Anda berada di ${tile.name}.`}
+          </div>
+        `;
+      }
+
+      // Owned properties & build house
+      const ownedEl = document.getElementById("owned-properties-list");
+      ownedEl.innerHTML = "";
+      const entries = Object.entries(gameState.ownership || {}).filter(([, val]) => val.ownerId === player.id);
+
+      if (entries.length === 0) {
+        ownedEl.innerHTML = `<div class="text-xs text-slate-500 text-center py-5">Belum ada properti yang dimiliki.</div>`;
+      } else {
+        entries.forEach(([tileIdStr, propData]) => {
+          const tId = Number(tileIdStr);
+          const t = TILES[tId];
+          const canBuild = isMyTurn && t.type === "property" && propData.houses < 4 && player.money >= HOUSE_COST;
+
+          const row = document.createElement("div");
+          row.className = "p-2.5 rounded-xl bg-slate-950/90 border border-slate-800 flex items-center justify-between gap-2";
+          row.innerHTML = `
+            <div class="min-w-0">
+              <div class="text-xs font-bold text-white truncate">${t.name}</div>
+              <div class="text-[10px] text-slate-400">Sewa: ${formatRupiah(getTileRent(t, propData))} • Rumah: ${propData.houses}/4</div>
+            </div>
+            ${
+              t.type === "property"
+                ? `<button
+                    type="button"
+                    onclick="sendAction('BUILD_HOUSE', { tileId: ${tId} })"
+                    ${!canBuild ? "disabled" : ""}
+                    class="px-3 py-1.5 rounded-lg text-[11px] font-black bg-emerald-500 hover:bg-emerald-400 disabled:opacity-30 text-slate-950 shrink-0 transition"
+                   >
+                    + Rumah
+                   </button>`
+                : `<span class="text-[10px] px-2 py-1 rounded bg-slate-800 text-slate-400 font-semibold">Stasiun</span>`
+            }
+          `;
+          ownedEl.appendChild(row);
+        });
+      }
     }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      document.getElementById("room-input").value = roomCode;
+      renderPad();
+      connectRelay();
+    });
   </script>
 </body>
 </html>
