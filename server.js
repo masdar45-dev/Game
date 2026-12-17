@@ -104,6 +104,10 @@ const server = http.createServer((req, res) => {
 
   if (pathname === "/") {
     pathname = "/dashboard.html";
+  } else if (pathname === "/pad") {
+    pathname = "/pad.html";
+  } else if (pathname === "/dashboard") {
+    pathname = "/dashboard.html";
   }
 
   const safePath = path.normalize(pathname).replace(/^(\.\.[\/\\])+/, "");
