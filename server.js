@@ -1,3 +1,16 @@
+// ============================================================================
+// Monopoli Nusantara — Railway WebSocket Relay & Static File Server (server.js)
+// ============================================================================
+// Cara menjalankan lokal:
+//   npm init -y && npm install ws
+//   node server.js
+//
+// Di Railway:
+//   Railway otomatis menyediakan process.env.PORT dan menjalankan `node server.js`.
+//   - Dashboard Desktop: https://<domain-railway>.up.railway.app/dashboard.html
+//   - Pad HP (1-4):     https://<domain-railway>.up.railway.app/pad.html?room=NUSA88&slot=0
+// ============================================================================
+
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
@@ -5,193 +18,145 @@ const { WebSocketServer } = require("ws");
 
 const PORT = process.env.PORT || 8080;
 
-const DASHBOARD_HTML = fs.readFileSync(path.join(__dirname, "dashboard.html"), "utf8");
-const PAD_HTML = fs.readFileSync(path.join(__dirname, "pad.html"), "utf8");
-const GAME_JS = fs.readFileSync(path.join(__dirname, "game.js"), "utf8");
+// Pemetaan file statis yang dilayani server
+const MIME_TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".ico": "image/x-icon"
+};
 
-const COLORS = ["#38bdf8", "#4ade80", "#facc15", "#f472b6"];
+// Penyimpanan room di memori: roomCode -> { clients: Set<WebSocket>, lastState: object | null }
 const rooms = new Map();
 
-function generateRoomCode() {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  let code = "";
-  for (let i = 0; i < 4; i++) {
-    code += chars[Math.floor(Math.random() * chars.length)];
+function getOrCreateRoom(roomCode) {
+  const code = String(roomCode || "NUSA88").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10) || "NUSA88";
+  if (!rooms.has(code)) {
+    rooms.set(code, {
+      clients: new Set(),
+      lastState: null
+    });
   }
-  return rooms.has(code) ? generateRoomCode() : code;
+  return { code, room: rooms.get(code) };
 }
 
-function createRoom(code) {
-  const room = {
-    code,
-    dashboards: new Set(),
-    players: new Map()
-  };
-  rooms.set(code, room);
-  return room;
-}
+function broadcastToRoom(roomCode, dataObj, excludeSocket = null) {
+  const entry = rooms.get(roomCode);
+  if (!entry) return;
 
-function getPublicPlayers(room) {
-  return Array.from(room.players.values())
-    .sort((a, b) => a.slot - b.slot)
-    .map((p) => ({
-      id: p.id,
-      slot: p.slot,
-      name: p.name,
-      color: p.color
-    }));
-}
-
-function broadcastToDashboards(room, payload) {
-  const raw = JSON.stringify(payload);
-  for (const ws of room.dashboards) {
-    if (ws.readyState === 1) {
-      ws.send(raw);
+  const serialized = JSON.stringify(dataObj);
+  for (const client of entry.clients) {
+    if (client !== excludeSocket && client.readyState === 1) {
+      try {
+        client.send(serialized);
+      } catch (err) {
+        console.error("Gagal mengirim pesan ke client:", err.message);
+      }
     }
   }
 }
 
-function nextFreeSlot(room) {
-  const used = new Set(Array.from(room.players.values()).map((p) => p.slot));
-  for (let s = 1; s <= 4; s++) {
-    if (!used.has(s)) return s;
-  }
-  return null;
-}
-
+// HTTP Server untuk melayani dashboard.html, pad.html, dan health check Railway
 const server = http.createServer((req, res) => {
   const reqUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+  let pathname = reqUrl.pathname;
 
-  if (reqUrl.pathname === "/health") {
-    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
-    res.end(JSON.stringify({ ok: true, rooms: rooms.size }));
-    return;
+  if (pathname === "/") {
+    pathname = "/dashboard.html";
   }
 
-  if (reqUrl.pathname === "/pad") {
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(PAD_HTML);
-    return;
-  }
+  const safePath = path.normalize(pathname).replace(/^(\.\.[\/\\])+/, "");
+  const filePath = path.join(__dirname, safePath);
 
-  if (reqUrl.pathname === "/game.js") {
-    res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8" });
-    res.end(GAME_JS);
-    return;
-  }
-
-  res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-  res.end(DASHBOARD_HTML);
+  fs.stat(filePath, (statErr, stats) => {
+    if (!statErr && stats.isFile()) {
+      const ext = path.extname(filePath).toLowerCase();
+      const contentType = MIME_TYPES[ext] || "application/octet-stream";
+      res.writeHead(200, { "Content-Type": contentType });
+      fs.createReadStream(filePath).pipe(res);
+    } else {
+      res.writeHead(404, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ status: "ok", message: "Gunakan /dashboard.html atau /pad.html" }));
+    }
+  });
 });
 
+// WebSocket Server terikat ke HTTP Server yang sama (wajib untuk Railway)
 const wss = new WebSocketServer({ server });
 
-wss.on("connection", (ws, req) => {
-  const reqUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);
-  const role = reqUrl.searchParams.get("role");
+wss.on("connection", (ws) => {
+  ws.meta = {
+    roomCode: "NUSA88",
+    role: "unknown",
+    slotIndex: null
+  };
 
-  if (role === "dashboard") {
-    let code = (reqUrl.searchParams.get("room") || "").trim().toUpperCase();
-    let room = code && rooms.get(code);
-    if (!room) {
-      code = generateRoomCode();
-      room = createRoom(code);
-    }
+  ws.on("message", (rawMessage) => {
+    try {
+      const payload = JSON.parse(rawMessage.toString());
+      if (!payload || !payload.event) return;
 
-    room.dashboards.add(ws);
-    ws.send(
-      JSON.stringify({
-        type: "room_init",
-        roomCode: room.code,
-        players: getPublicPlayers(room)
-      })
-    );
+      if (payload.event === "JOIN_ROOM") {
+        // Keluarkan dari room lama jika ada
+        const oldRoom = rooms.get(ws.meta.roomCode);
+        if (oldRoom) oldRoom.clients.delete(ws);
 
-    ws.on("close", () => {
-      room.dashboards.delete(ws);
-      if (room.dashboards.size === 0 && room.players.size === 0) {
-        rooms.delete(room.code);
-      }
-    });
-    return;
-  }
+        const { code, room } = getOrCreateRoom(payload.roomCode);
+        ws.meta.roomCode = code;
+        ws.meta.role = payload.role || "client";
+        ws.meta.slotIndex = typeof payload.slotIndex === "number" ? payload.slotIndex : null;
+        room.clients.add(ws);
 
-  if (role === "pad") {
-    const code = (reqUrl.searchParams.get("room") || "").trim().toUpperCase();
-    const rawName = (reqUrl.searchParams.get("name") || "").trim();
-    const room = rooms.get(code);
-
-    if (!room) {
-      ws.send(JSON.stringify({ type: "error", message: `Room ${code || "-"} tidak ditemukan.` }));
-      ws.close(4004, "Room not found");
-      return;
-    }
-
-    const slot = nextFreeSlot(room);
-    if (!slot) {
-      ws.send(JSON.stringify({ type: "error", message: "Room sudah penuh (maks. 4 pemain)." }));
-      ws.close(4003, "Room full");
-      return;
-    }
-
-    const player = {
-      id: `P${slot}`,
-      slot,
-      name: rawName || `Player ${slot}`,
-      color: COLORS[slot - 1],
-      ws
-    };
-
-    room.players.set(player.id, player);
-
-    ws.send(
-      JSON.stringify({
-        type: "welcome",
-        roomCode: room.code,
-        player: {
-          id: player.id,
-          slot: player.slot,
-          name: player.name,
-          color: player.color
+        // Kirim state terakhir ke client yang baru masuk
+        if (room.lastState && ws.readyState === 1) {
+          ws.send(JSON.stringify({
+            event: "STATE_SYNC",
+            roomCode: code,
+            state: room.lastState
+          }));
         }
-      })
-    );
-
-    broadcastToDashboards(room, {
-      type: "players",
-      players: getPublicPlayers(room)
-    });
-
-    ws.on("message", (data) => {
-      try {
-        const msg = JSON.parse(String(data));
-        if (msg.type === "input" && msg.button && (msg.state === "down" || msg.state === "up")) {
-          broadcastToDashboards(room, {
-            type: "input",
-            playerId: player.id,
-            slot: player.slot,
-            name: player.name,
-            color: player.color,
-            button: String(msg.button).toUpperCase(),
-            state: msg.state
-          });
-        }
-      } catch (_) {}
-    });
-
-    ws.on("close", () => {
-      room.players.delete(player.id);
-      broadcastToDashboards(room, {
-        type: "players",
-        players: getPublicPlayers(room)
-      });
-      if (room.dashboards.size === 0 && room.players.size === 0) {
-        rooms.delete(room.code);
+        return;
       }
-    });
-  }
+
+      const { code, room } = getOrCreateRoom(payload.roomCode || ws.meta.roomCode);
+      ws.meta.roomCode = code;
+      room.clients.add(ws);
+
+      if (payload.event === "STATE_SYNC" && payload.state) {
+        room.lastState = payload.state;
+        broadcastToRoom(code, {
+          event: "STATE_SYNC",
+          roomCode: code,
+          state: payload.state,
+          toast: payload.toast || null
+        }, ws);
+        return;
+      }
+
+      if (payload.event === "GAME_ACTION" && payload.action) {
+        // Teruskan aksi dari Pad HP ke Dashboard & client lain di room yang sama
+        broadcastToRoom(code, {
+          event: "GAME_ACTION",
+          roomCode: code,
+          action: payload.action
+        }, ws);
+      }
+    } catch (err) {
+      console.error("Error memproses pesan WS:", err.message);
+    }
+  });
+
+  ws.on("close", () => {
+    const entry = rooms.get(ws.meta.roomCode);
+    if (entry) {
+      entry.clients.delete(ws);
+    }
+  });
 });
 
 server.listen(PORT, "0.0.0.0", () => {
-  console.log(`Stickman 3D Server running on port ${PORT}`);
+  console.log(`Monopoli Nusantara Server berjalan di port ${PORT}`);
 });
