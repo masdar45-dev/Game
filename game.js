@@ -36,7 +36,19 @@
     { id: 24, name: "Lombok", type: "property", group: "Bali & Nusa", color: "#22c55e", price: 390000, rent: 170000 },
     { id: 25, name: "Pajak Mewah", type: "tax", group: "TAX", color: "#ef4444", price: 0, rent: 150000, desc: "Bayar pajak properti mewah sebesar Rp 150.000." },
     { id: 26, name: "Labuan Bajo", type: "property", group: "Papua & Timur", color: "#3b82f6", price: 420000, rent: 185000 },
-    { id: 27, name: "Raja Ampat", type: "property", group: "Papua & Timur", color: "#3b82f6", price: 460000, rent: 210000 }
+    { id: 27, name: "Raja Ampat", type: "property", group: "Papua & Timur", color: "#3b82f6", price: 460000, rent: 210000 },
+    { id: 28, name: "Jayapura", type: "property", group: "Papua & Timur", color: "#3b82f6", price: 440000, rent: 195000 },
+    { id: 29, name: "Dana Umum", type: "chance", group: "EVENT", color: "#38bdf8", price: 0, rent: 0, desc: "Ambil kartu Dana Umum atau rezeki tak terduga!" },
+    { id: 30, name: "Sorong", type: "property", group: "Papua & Timur", color: "#3b82f6", price: 480000, rent: 225000 },
+    { id: 31, name: "Pelabuhan Merak", type: "station", group: "TRANSPORT", color: "#334155", price: 260000, rent: 105000 },
+    { id: 32, name: "Bogor", type: "property", group: "Jawa", color: "#a855f7", price: 170000, rent: 60000 },
+    { id: 33, name: "Semarang", type: "property", group: "Jawa", color: "#a855f7", price: 190000, rent: 70000 },
+    { id: 34, name: "Kesempatan", type: "chance", group: "EVENT", color: "#38bdf8", price: 0, rent: 0, desc: "Kartu Kesempatan: bonus uang, pajak, atau maju ke depan!" },
+    { id: 35, name: "Solo", type: "property", group: "Jawa", color: "#a855f7", price: 175000, rent: 62000 },
+    { id: 36, name: "Pajak Daerah", type: "tax", group: "TAX", color: "#ef4444", price: 0, rent: 120000, desc: "Bayar pajak daerah sebesar Rp 120.000 ke kas." },
+    { id: 37, name: "Malang", type: "property", group: "Jawa", color: "#a855f7", price: 185000, rent: 68000 },
+    { id: 38, name: "Bandara Juanda", type: "station", group: "TRANSPORT", color: "#334155", price: 270000, rent: 110000 },
+    { id: 39, name: "Denpasar", type: "property", group: "Bali & Nusa", color: "#22c55e", price: 410000, rent: 180000 }
   ];
 
   const PLAYER_COLORS = [
@@ -96,6 +108,15 @@
       text: "Kunjungan istimewa ke Raja Ampat! Jika melewati START, terima bonus Rp 200.000.",
       delta: 0,
       moveTo: 27
+    },
+    {
+      id: "c6",
+      title: "KARTU KESEMPATAN",
+      badge: "KESEMPATAN",
+      accent: "#3b82f6",
+      text: "Perjalanan dinas ke Denpasar! Jika melewati START, terima bonus Rp 200.000.",
+      delta: 0,
+      moveTo: 39
     }
   ];
 
@@ -135,6 +156,15 @@
       text: "Pengembalian kelebihan pajak daerah! Terima Rp 95.000.",
       delta: 95000,
       moveTo: null
+    },
+    {
+      id: "d5",
+      title: "KARTU DANA UMUM",
+      badge: "DANA UMUM",
+      accent: "#38bdf8",
+      text: "Bantuan sosial & fasilitas umum! Terima Rp 140.000.",
+      delta: 140000,
+      moveTo: null
     }
   ];
 
@@ -146,11 +176,12 @@
     return "Rp " + Number(num || 0).toLocaleString("id-ID");
   }
 
+  // Peta 40 petak mengelilingi grid 11x11 klasik (4 sudut + 9 petak per sisi)
   function getGridPos(tileId) {
-    if (tileId >= 0 && tileId <= 8) return { row: 1, col: tileId + 1 };
-    if (tileId >= 9 && tileId <= 14) return { row: tileId - 7, col: 9 };
-    if (tileId >= 15 && tileId <= 22) return { row: 9, col: 9 - (tileId - 15) };
-    if (tileId >= 23 && tileId <= 27) return { row: 8 - (tileId - 23), col: 1 };
+    if (tileId >= 0 && tileId <= 10) return { row: 1, col: tileId + 1 };
+    if (tileId >= 11 && tileId <= 19) return { row: tileId - 9, col: 11 };
+    if (tileId >= 20 && tileId <= 30) return { row: 11, col: 11 - (tileId - 20) };
+    if (tileId >= 31 && tileId <= 39) return { row: 10 - (tileId - 31), col: 1 };
     return { row: 1, col: 1 };
   }
 
@@ -444,7 +475,7 @@
         onSync,
         onToast
       );
-    }, 210);
+    }, 1000);
   }
 
   // Memproses aksi permainan yang dikirim dari Pad HP
