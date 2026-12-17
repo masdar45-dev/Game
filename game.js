@@ -49,6 +49,95 @@
   const HOUSE_COST = 100000;
   const START_BONUS = 200000;
 
+  // Dek Kartu Kesempatan & Dana Umum
+  const CHANCE_DECK = [
+    {
+      id: "c1",
+      title: "KARTU KESEMPATAN",
+      badge: "KESEMPATAN",
+      accent: "#38bdf8",
+      text: "Promosi wisata nasional sukses! Terima bonus Rp 150.000.",
+      delta: 150000,
+      moveTo: null
+    },
+    {
+      id: "c2",
+      title: "KARTU KESEMPATAN",
+      badge: "KESEMPATAN",
+      accent: "#f59e0b",
+      text: "Biaya perizinan & retribusi usaha! Bayar denda Rp 85.000.",
+      delta: -85000,
+      moveTo: null
+    },
+    {
+      id: "c3",
+      title: "KARTU KESEMPATAN",
+      badge: "KESEMPATAN",
+      accent: "#10b981",
+      text: "Melaju cepat ke Stasiun Gambir! Jika melewati START, terima bonus Rp 200.000.",
+      delta: 0,
+      moveTo: 5
+    },
+    {
+      id: "c4",
+      title: "KARTU KESEMPATAN",
+      badge: "KESEMPATAN",
+      accent: "#ef4444",
+      text: "Pelanggaran aturan kawasan! Langsung masuk ke Penjara.",
+      delta: 0,
+      moveTo: 8,
+      sendToJail: true
+    },
+    {
+      id: "c5",
+      title: "KARTU KESEMPATAN",
+      badge: "KESEMPATAN",
+      accent: "#a855f7",
+      text: "Kunjungan istimewa ke Raja Ampat! Jika melewati START, terima bonus Rp 200.000.",
+      delta: 0,
+      moveTo: 27
+    }
+  ];
+
+  const COMMUNITY_DECK = [
+    {
+      id: "d1",
+      title: "KARTU DANA UMUM",
+      badge: "DANA UMUM",
+      accent: "#10b981",
+      text: "Dana gotong royong warga cair! Terima Rp 120.000.",
+      delta: 120000,
+      moveTo: null
+    },
+    {
+      id: "d2",
+      title: "KARTU DANA UMUM",
+      badge: "DANA UMUM",
+      accent: "#f43f5e",
+      text: "Iuran kebersihan & fasilitas kota! Bayar Rp 70.000.",
+      delta: -70000,
+      moveTo: null
+    },
+    {
+      id: "d3",
+      title: "KARTU DANA UMUM",
+      badge: "DANA UMUM",
+      accent: "#38bdf8",
+      text: "Kembali ke titik START untuk memulai putaran baru (+Rp 200.000).",
+      delta: START_BONUS,
+      moveTo: 0
+    },
+    {
+      id: "d4",
+      title: "KARTU DANA UMUM",
+      badge: "DANA UMUM",
+      accent: "#eab308",
+      text: "Pengembalian kelebihan pajak daerah! Terima Rp 95.000.",
+      delta: 95000,
+      moveTo: null
+    }
+  ];
+
   function nowTime() {
     return new Date().toTimeString().slice(0, 5);
   }
@@ -102,10 +191,13 @@
       currentPlayerIndex: 0,
       dice: [1, 1],
       isRolling: false,
+      isMoving: false,
+      hoppingPlayerId: null,
       hasRolledThisTurn: false,
       lastCardMessage: started
         ? `Game dimulai! Giliran ${players[0].name}.`
         : "Menunggu Pad HP menekan tombol MULAI GAME.",
+      tilePopup: null,
       ownership: {},
       players,
       logs: [
@@ -147,15 +239,36 @@
 
     if (tile.id === 0) {
       player.money += START_BONUS;
-      state.lastCardMessage = `${player.name} berhenti di START! Bonus ${formatRupiah(START_BONUS)}.`;
+      const msg = `${player.name} berhenti tepat di START! Bonus ${formatRupiah(START_BONUS)}.`;
+      state.lastCardMessage = msg;
+      state.tilePopup = {
+        id: Date.now() + Math.random(),
+        category: "START",
+        accent: "#10b981",
+        title: "TITIK START",
+        subtitle: player.name,
+        description: `Berhenti di petak awal dan menerima bonus kas ${formatRupiah(START_BONUS)}.`,
+        amountText: `+${formatRupiah(START_BONUS)}`,
+        amountTone: "positive"
+      };
       return;
     }
 
     if (tile.type === "tax") {
       player.money -= tile.rent;
-      const msg = `${player.name} membayar ${tile.name} sebesar ${formatRupiah(tile.rent)}.`;
+      const msg = `${player.name} terkena denda/pajak ${tile.name} sebesar ${formatRupiah(tile.rent)}.`;
       state.lastCardMessage = msg;
       addLog(state, msg);
+      state.tilePopup = {
+        id: Date.now() + Math.random(),
+        category: "DENDA / PAJAK",
+        accent: "#ef4444",
+        title: tile.name.toUpperCase(),
+        subtitle: `Denda dibebankan kepada ${player.name}`,
+        description: tile.desc || "Wajib menyetorkan pajak/denda ke kas permainan.",
+        amountText: `-${formatRupiah(tile.rent)}`,
+        amountTone: "negative"
+      };
       checkElimination(state, player, onToast);
       return;
     }
@@ -166,20 +279,75 @@
       const msg = `🚨 ${player.name} masuk Penjara!`;
       state.lastCardMessage = msg;
       addLog(state, msg);
+      state.tilePopup = {
+        id: Date.now() + Math.random(),
+        category: "PENJARA",
+        accent: "#dc2626",
+        title: "MASUK PENJARA",
+        subtitle: player.name,
+        description: "Langsung dipindahkan ke Penjara dan melewati 1 giliran berikutnya.",
+        amountText: "TAHANAN 1 GILIRAN",
+        amountTone: "negative"
+      };
+      return;
+    }
+
+    if (tile.type === "jail" || tile.type === "freeparking") {
+      const msg = `${player.name} berada di ${tile.name}.`;
+      state.lastCardMessage = msg;
+      state.tilePopup = {
+        id: Date.now() + Math.random(),
+        category: tile.type === "jail" ? "KUNJUNGAN" : "PARKIR BEBAS",
+        accent: tile.color,
+        title: tile.name.toUpperCase(),
+        subtitle: player.name,
+        description: tile.desc || "Petak aman, tidak ada tagihan atau denda.",
+        amountText: "AMAN (Rp 0)",
+        amountTone: "neutral"
+      };
       return;
     }
 
     if (tile.type === "chance") {
-      const cards = [
-        { text: "Bonus usaha nusantara! +Rp 150.000", delta: 150000 },
-        { text: "Biaya retribusi daerah! -Rp 80.000", delta: -80000 },
-        { text: "Hadiah festival kota! +Rp 120.000", delta: 120000 },
-        { text: "Pajak administrasi! -Rp 70.000", delta: -70000 }
-      ];
-      const picked = cards[Math.floor(Math.random() * cards.length)];
-      player.money += picked.delta;
-      state.lastCardMessage = `${tile.name}: ${picked.text}`;
-      addLog(state, `${player.name} (${tile.name}): ${picked.text}`);
+      const deck = tile.id === 3 ? COMMUNITY_DECK : CHANCE_DECK;
+      const card = deck[Math.floor(Math.random() * deck.length)];
+      let extraLog = "";
+
+      if (typeof card.moveTo === "number") {
+        const oldPos = player.position;
+        if (!card.sendToJail && card.moveTo < oldPos) {
+          player.money += START_BONUS;
+          extraLog = ` (Melewati START: +${formatRupiah(START_BONUS)})`;
+        }
+        player.position = card.moveTo;
+        if (card.sendToJail) {
+          player.inJailTurns = 1;
+        }
+      }
+
+      if (card.delta) {
+        player.money += card.delta;
+      }
+
+      const fullText = `${card.text}${extraLog}`;
+      state.lastCardMessage = `${card.badge}: ${fullText}`;
+      addLog(state, `${player.name} mengambil ${card.badge}: ${fullText}`);
+      state.tilePopup = {
+        id: Date.now() + Math.random(),
+        category: card.badge,
+        accent: card.accent,
+        title: card.title,
+        subtitle: `Diambil oleh ${player.name}`,
+        description: fullText,
+        amountText: card.delta > 0
+          ? `+${formatRupiah(card.delta)}`
+          : card.delta < 0
+          ? `-${formatRupiah(Math.abs(card.delta))}`
+          : typeof card.moveTo === "number"
+          ? `PINDAH KE ${TILES[card.moveTo].name.toUpperCase()}`
+          : "KARTU AKSI",
+        amountTone: card.delta > 0 ? "positive" : card.delta < 0 || card.sendToJail ? "negative" : "neutral"
+      };
       checkElimination(state, player, onToast);
       return;
     }
@@ -193,12 +361,90 @@
         const msg = `${player.name} membayar sewa ${formatRupiah(rent)} di ${tile.name} ke ${owner.name}.`;
         state.lastCardMessage = msg;
         addLog(state, msg);
+        state.tilePopup = {
+          id: Date.now() + Math.random(),
+          category: "TAGIHAN SEWA",
+          accent: owner.colorHex,
+          title: tile.name.toUpperCase(),
+          subtitle: `Milik ${owner.name} • ${prop.houses || 0} Rumah`,
+          description: `${player.name} berhenti di properti milik ${owner.name} dan wajib membayar biaya sewa.`,
+          amountText: `-${formatRupiah(rent)}`,
+          amountTone: "negative"
+        };
         checkElimination(state, player, onToast);
       }
       return;
     }
 
-    state.lastCardMessage = `${player.name} tiba di ${tile.name}.`;
+    if ((tile.type === "property" || tile.type === "station") && prop && prop.ownerId === player.id) {
+      const msg = `${player.name} tiba di properti sendiri: ${tile.name}.`;
+      state.lastCardMessage = msg;
+      state.tilePopup = {
+        id: Date.now() + Math.random(),
+        category: "KARTU TEMPAT (MILIK SENDIRI)",
+        accent: tile.color,
+        title: tile.name.toUpperCase(),
+        subtitle: `Kawasan ${tile.group} • ${prop.houses || 0}/4 Rumah`,
+        description: `Anda berada di tempat milik sendiri. Sewa saat ini ${formatRupiah(getTileRent(tile, prop))}.`,
+        amountText: `SEWA ${formatRupiah(getTileRent(tile, prop))}`,
+        amountTone: "positive"
+      };
+      return;
+    }
+
+    const msg = `${player.name} tiba di ${tile.name}.`;
+    state.lastCardMessage = msg;
+    state.tilePopup = {
+      id: Date.now() + Math.random(),
+      category: tile.type === "station" ? "KARTU TRANSPORTASI" : "KARTU TEMPAT",
+      accent: tile.color,
+      title: tile.name.toUpperCase(),
+      subtitle: `Kawasan ${tile.group} • Belum Ada Pemilik`,
+      description: `Tempat tersedia untuk dibeli atau dilewati. Sewa dasar: ${formatRupiah(tile.rent)}.`,
+      amountText: `HARGA ${formatRupiah(tile.price)}`,
+      amountTone: "neutral"
+    };
+  }
+
+  function stepPlayerHopping(state, player, remainingSteps, passedStart, onRender, onSync, onToast) {
+    if (remainingSteps <= 0) {
+      state.isMoving = false;
+      state.hoppingPlayerId = null;
+
+      let logText = `${player.name} tiba di ${TILES[player.position].name}.`;
+      if (passedStart && player.position !== 0) {
+        player.money += START_BONUS;
+        logText += ` Melewati START: bonus +${formatRupiah(START_BONUS)}!`;
+      }
+      addLog(state, logText);
+      applyTileEffect(state, player, TILES[player.position], onToast);
+
+      if (typeof onRender === "function") onRender();
+      if (typeof onSync === "function") {
+        onSync({ message: state.lastCardMessage, type: "info" });
+      }
+      return;
+    }
+
+    const nextPos = (player.position + 1) % TILES.length;
+    const crossedStartNow = nextPos === 0;
+    player.position = nextPos;
+    state.hoppingPlayerId = player.id;
+
+    if (typeof onRender === "function") onRender();
+    if (typeof onSync === "function") onSync();
+
+    setTimeout(() => {
+      stepPlayerHopping(
+        state,
+        player,
+        remainingSteps - 1,
+        passedStart || crossedStartNow,
+        onRender,
+        onSync,
+        onToast
+      );
+    }, 210);
   }
 
   // Memproses aksi permainan yang dikirim dari Pad HP
@@ -215,7 +461,7 @@
     }
 
     if (action.type === "ROLL_DICE") {
-      if (state.currentPlayerIndex !== action.slotIndex || state.isRolling || state.hasRolledThisTurn) {
+      if (state.currentPlayerIndex !== action.slotIndex || state.isRolling || state.isMoving || state.hasRolledThisTurn) {
         return { changed: false, asyncRolling: false };
       }
 
@@ -224,6 +470,16 @@
         state.hasRolledThisTurn = true;
         const msg = `${player.name} menjalani masa tahanan (${player.inJailTurns} giliran tersisa).`;
         state.lastCardMessage = msg;
+        state.tilePopup = {
+          id: Date.now() + Math.random(),
+          category: "STATUS PENJARA",
+          accent: "#64748b",
+          title: "MASIH DI PENJARA",
+          subtitle: player.name,
+          description: msg,
+          amountText: `SISA ${player.inJailTurns} GILIRAN`,
+          amountTone: "negative"
+        };
         addLog(state, msg);
         return {
           changed: true,
@@ -234,6 +490,7 @@
       }
 
       state.isRolling = true;
+      state.tilePopup = null;
       if (typeof onRender === "function") onRender();
       if (typeof onSync === "function") onSync();
 
@@ -249,27 +506,12 @@
           const d2 = Math.floor(Math.random() * 6) + 1;
           state.dice = [d1, d2];
           state.isRolling = false;
+          state.isMoving = true;
           state.hasRolledThisTurn = true;
 
           const total = d1 + d2;
-          const oldPos = player.position;
-          const newPos = (oldPos + total) % TILES.length;
-          const passedStart = oldPos + total >= TILES.length;
-
-          player.position = newPos;
-
-          let logText = `${player.name} melempar ${d1}+${d2} (${total}) ke ${TILES[newPos].name}.`;
-          if (passedStart && newPos !== 0) {
-            player.money += START_BONUS;
-            logText += ` Bonus lewat START +${formatRupiah(START_BONUS)}!`;
-          }
-          addLog(state, logText);
-          applyTileEffect(state, player, TILES[newPos], onToast);
-
-          if (typeof onRender === "function") onRender();
-          if (typeof onSync === "function") {
-            onSync({ message: state.lastCardMessage, type: "info" });
-          }
+          addLog(state, `${player.name} melempar dadu ${d1} + ${d2} = ${total} langkah.`);
+          stepPlayerHopping(state, player, total, false, onRender, onSync, onToast);
         }
       }, 65);
 
@@ -277,7 +519,7 @@
     }
 
     if (action.type === "BUY_TILE") {
-      if (state.currentPlayerIndex !== action.slotIndex) {
+      if (state.currentPlayerIndex !== action.slotIndex || state.isMoving) {
         return { changed: false, asyncRolling: false };
       }
       const tile = TILES[player.position];
@@ -292,6 +534,16 @@
       state.ownership[tile.id] = { ownerId: player.id, houses: 0 };
       const msg = `${player.name} membeli ${tile.name} seharga ${formatRupiah(tile.price)}.`;
       state.lastCardMessage = msg;
+      state.tilePopup = {
+        id: Date.now() + Math.random(),
+        category: "KESEPAKATAN PEMBELIAN",
+        accent: player.colorHex,
+        title: tile.name.toUpperCase(),
+        subtitle: `Resmi dimiliki oleh ${player.name}`,
+        description: `Kesepakatan tercapai! ${player.name} membeli tempat ini dan berhak menarik sewa.`,
+        amountText: `-${formatRupiah(tile.price)}`,
+        amountTone: "positive"
+      };
       addLog(state, msg);
       return {
         changed: true,
@@ -302,6 +554,7 @@
     }
 
     if (action.type === "BUILD_HOUSE") {
+      if (state.isMoving) return { changed: false, asyncRolling: false };
       const tId = Number(action.tileId);
       const tile = TILES[tId];
       const prop = state.ownership[tId];
@@ -316,6 +569,16 @@
       prop.houses += 1;
       const msg = `${player.name} membangun rumah #${prop.houses} di ${tile.name}.`;
       state.lastCardMessage = msg;
+      state.tilePopup = {
+        id: Date.now() + Math.random(),
+        category: "PEMBANGUNAN PROPERTI",
+        accent: "#10b981",
+        title: tile.name.toUpperCase(),
+        subtitle: `${player.name} • Rumah ke-${prop.houses} dari 4`,
+        description: `Sewa baru di ${tile.name} meningkat menjadi ${formatRupiah(getTileRent(tile, prop))}.`,
+        amountText: `-${formatRupiah(HOUSE_COST)}`,
+        amountTone: "positive"
+      };
       addLog(state, msg);
       return {
         changed: true,
@@ -326,7 +589,7 @@
     }
 
     if (action.type === "END_TURN") {
-      if (state.currentPlayerIndex !== action.slotIndex || state.isRolling) {
+      if (state.currentPlayerIndex !== action.slotIndex || state.isRolling || state.isMoving) {
         return { changed: false, asyncRolling: false };
       }
       const active = state.players.filter((p) => !p.bankrupt);
@@ -343,6 +606,7 @@
       if (next <= state.currentPlayerIndex) state.turnNumber += 1;
       state.currentPlayerIndex = next;
       state.hasRolledThisTurn = false;
+      state.tilePopup = null;
 
       const msg = `Giliran sekarang milik ${state.players[next].name}.`;
       state.lastCardMessage = msg;
@@ -362,7 +626,6 @@
     if (!grid || !state) return;
     grid.innerHTML = "";
 
-    state.players.forEach(() => {});
     TILES.forEach((tile) => {
       const pos = getGridPos(tile.id);
       const prop = state.ownership[tile.id];
@@ -407,8 +670,9 @@
           const wrap = document.createElement("div");
           wrap.className = "absolute inset-0 pointer-events-none flex flex-wrap items-center justify-center gap-0.5 p-0.5";
           tokens.forEach((p) => {
+            const isHopping = state.isMoving && state.hoppingPlayerId === p.id;
             const t = document.createElement("span");
-            t.className = "w-4 h-4 sm:w-5 sm:h-5 rounded-full border-2 border-white shadow flex items-center justify-center text-[8px] sm:text-[9px] font-black text-white";
+            t.className = `w-4 h-4 sm:w-5 sm:h-5 rounded-full border-2 border-white shadow flex items-center justify-center text-[8px] sm:text-[9px] font-black text-white ${isHopping ? "token-hop" : ""}`;
             t.style.backgroundColor = p.colorHex;
             t.textContent = p.id + 1;
             wrap.appendChild(t);
