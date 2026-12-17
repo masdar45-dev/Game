@@ -1,15 +1,6 @@
 // ============================================================================
 // Monopoli Nusantara — Railway WebSocket Relay & Static File Server (server.js)
 // ============================================================================
-// Cara menjalankan lokal:
-//   npm init -y && npm install ws
-//   node server.js
-//
-// Di Railway:
-//   Railway otomatis menyediakan process.env.PORT dan menjalankan `node server.js`.
-//   - Dashboard Desktop: https://<domain-railway>.up.railway.app/dashboard.html
-//   - Pad HP (1-4):     https://<domain-railway>.up.railway.app/pad.html?room=NUSA88&slot=0
-// ============================================================================
 
 const http = require("http");
 const fs = require("fs");
@@ -18,7 +9,6 @@ const { WebSocketServer } = require("ws");
 
 const PORT = process.env.PORT || 8080;
 
-// Pemetaan file statis yang dilayani server
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
   ".js": "application/javascript; charset=utf-8",
@@ -29,29 +19,78 @@ const MIME_TYPES = {
   ".ico": "image/x-icon"
 };
 
-// Penyimpanan room di memori: roomCode -> { clients: Set<WebSocket>, lastState: object | null }
+// roomCode -> { clients: Set<WebSocket>, connectedSlots: Set<number>, lastState: object | null }
 const rooms = new Map();
+
+function createLobbyState(roomCode) {
+  const colors = [
+    { name: "HP 1 (Merah)", badge: "HP 1", colorHex: "#f43f5e" },
+    { name: "HP 2 (Biru)", badge: "HP 2", colorHex: "#0ea5e9" },
+    { name: "HP 3 (Emas)", badge: "HP 3", colorHex: "#f59e0b" },
+    { name: "HP 4 (Hijau)", badge: "HP 4", colorHex: "#10b981" }
+  ];
+
+  const players = colors.map((c, idx) => ({
+    id: idx,
+    name: c.name,
+    badge: c.badge,
+    colorHex: c.colorHex,
+    money: 1500000,
+    position: 0,
+    inJailTurns: 0,
+    bankrupt: false
+  }));
+
+  return {
+    roomCode,
+    started: false,
+    turnNumber: 1,
+    currentPlayerIndex: 0,
+    dice: [1, 1],
+    isRolling: false,
+    hasRolledThisTurn: false,
+    lastCardMessage: `Room ${roomCode} aktif. Hubungkan Pad HP lalu tekan MULAI GAME.`,
+    ownership: {},
+    players,
+    logs: [{ time: new Date().toTimeString().slice(0, 5), text: `Room ${roomCode} dibuat. Menunggu Pad terhubung & Mulai Game.` }]
+  };
+}
 
 function getOrCreateRoom(roomCode) {
   const code = String(roomCode || "NUSA88").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10) || "NUSA88";
   if (!rooms.has(code)) {
     rooms.set(code, {
       clients: new Set(),
-      lastState: null
+      connectedSlots: new Set(),
+      lastState: createLobbyState(code)
     });
   }
   return { code, room: rooms.get(code) };
 }
 
+function recomputeConnectedSlots(room) {
+  const slots = new Set();
+  for (const client of room.clients) {
+    if (client.readyState === 1 && client.meta && client.meta.role === "pad" && typeof client.meta.slotIndex === "number") {
+      slots.add(client.meta.slotIndex);
+    }
+  }
+  room.connectedSlots = slots;
+  return slots.size;
+}
+
 function broadcastToRoom(roomCode, dataObj, excludeSocket = null) {
   const entry = rooms.get(roomCode);
   if (!entry) return;
+  const count = recomputeConnectedSlots(entry);
 
-  const serialized = JSON.stringify(dataObj);
   for (const client of entry.clients) {
     if (client !== excludeSocket && client.readyState === 1) {
       try {
-        client.send(serialized);
+        client.send(JSON.stringify({
+          ...dataObj,
+          connectedPlayersCount: count
+        }));
       } catch (err) {
         console.error("Gagal mengirim pesan ke client:", err.message);
       }
@@ -59,7 +98,6 @@ function broadcastToRoom(roomCode, dataObj, excludeSocket = null) {
   }
 }
 
-// HTTP Server untuk melayani dashboard.html, pad.html, dan health check Railway
 const server = http.createServer((req, res) => {
   const reqUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);
   let pathname = reqUrl.pathname;
@@ -84,7 +122,6 @@ const server = http.createServer((req, res) => {
   });
 });
 
-// WebSocket Server terikat ke HTTP Server yang sama (wajib untuk Railway)
 const wss = new WebSocketServer({ server });
 
 wss.on("connection", (ws) => {
@@ -100,30 +137,42 @@ wss.on("connection", (ws) => {
       if (!payload || !payload.event) return;
 
       if (payload.event === "JOIN_ROOM") {
-        // Keluarkan dari room lama jika ada
         const oldRoom = rooms.get(ws.meta.roomCode);
-        if (oldRoom) oldRoom.clients.delete(ws);
+        if (oldRoom) {
+          oldRoom.clients.delete(ws);
+          recomputeConnectedSlots(oldRoom);
+        }
 
         const { code, room } = getOrCreateRoom(payload.roomCode);
         ws.meta.roomCode = code;
         ws.meta.role = payload.role || "client";
         ws.meta.slotIndex = typeof payload.slotIndex === "number" ? payload.slotIndex : null;
         room.clients.add(ws);
+        const count = recomputeConnectedSlots(room);
 
-        // Kirim state terakhir ke client yang baru masuk
         if (room.lastState && ws.readyState === 1) {
           ws.send(JSON.stringify({
             event: "STATE_SYNC",
             roomCode: code,
-            state: room.lastState
+            state: room.lastState,
+            connectedPlayersCount: count
           }));
         }
+
+        broadcastToRoom(code, {
+          event: "JOIN_ROOM",
+          roomCode: code,
+          role: ws.meta.role,
+          slotIndex: ws.meta.slotIndex,
+          state: room.lastState
+        }, ws);
         return;
       }
 
       const { code, room } = getOrCreateRoom(payload.roomCode || ws.meta.roomCode);
       ws.meta.roomCode = code;
       room.clients.add(ws);
+      recomputeConnectedSlots(room);
 
       if (payload.event === "STATE_SYNC" && payload.state) {
         room.lastState = payload.state;
@@ -137,12 +186,12 @@ wss.on("connection", (ws) => {
       }
 
       if (payload.event === "GAME_ACTION" && payload.action) {
-        // Teruskan aksi dari Pad HP ke Dashboard & client lain di room yang sama
         broadcastToRoom(code, {
           event: "GAME_ACTION",
           roomCode: code,
-          action: payload.action
-        }, ws);
+          action: payload.action,
+          state: room.lastState
+        }, null);
       }
     } catch (err) {
       console.error("Error memproses pesan WS:", err.message);
@@ -153,6 +202,7 @@ wss.on("connection", (ws) => {
     const entry = rooms.get(ws.meta.roomCode);
     if (entry) {
       entry.clients.delete(ws);
+      recomputeConnectedSlots(entry);
     }
   });
 });
