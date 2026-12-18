@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -96,7 +95,10 @@
     <section id="start-gate-card" class="bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950/50 border border-emerald-500/30 rounded-2xl p-4 space-y-3 shadow-lg">
       <div class="flex items-center justify-between">
         <span class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">Tahap 3: Mulai Game</span>
-        <span id="lobby-count-badge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300">0/4 HP Terhubung</span>
+        <div class="flex items-center gap-1.5">
+          <span id="dash-conn-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40">Dash: Belum</span>
+          <span id="lobby-count-badge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300">0/4 HP Terhubung</span>
+        </div>
       </div>
       <p id="start-gate-desc" class="text-xs text-slate-300 leading-relaxed">
         Hubungkan Pad ke room Dashboard terlebih dahulu. Setelah minimal 2–4 pemain terhubung, tekan tombol <strong>MULAI GAME</strong> untuk membuka permainan.
@@ -181,6 +183,7 @@
     let selectedSlot = Math.max(0, Math.min(3, Number(urlParams.get("slot") || 0)));
     let gameState = null;
     let connectedPlayersCount = 0;
+    let dashboardConnected = false;
     let ws = null;
     let reconnectTimer = null;
     let isConnected = false;
@@ -252,6 +255,8 @@
             if (Array.isArray(msg.connectedSlots) && msg.connectedSlots.length > connectedPlayersCount) {
               connectedPlayersCount = msg.connectedSlots.length;
             }
+            if (typeof msg.dashboardConnected === "boolean") dashboardConnected = msg.dashboardConnected;
+            if (typeof msg.dashboardCount === "number") dashboardConnected = msg.dashboardCount > 0;
             if (msg.state) gameState = msg.state;
             renderPad();
             if (msg.toast) showToast(msg.toast.message, msg.toast.type || "info");
@@ -343,19 +348,14 @@
       const startBtn = document.getElementById("btn-start-game");
       const startDesc = document.getElementById("start-gate-desc");
       const lobbyBadge = document.getElementById("lobby-count-badge");
+      const dashBadge = document.getElementById("dash-conn-badge");
 
-      const isStarted = Boolean(gameState && gameState.started);
-      if (startGate) startGate.classList.toggle("hidden", isStarted);
-      if (lobbyBadge) lobbyBadge.textContent = `${connectedPlayersCount}/4 HP Terhubung`;
-      if (startBtn) startBtn.disabled = !(isConnected && connectedPlayersCount >= 2);
-      if (startDesc) {
-        if (!isConnected) {
-          startDesc.innerHTML = "Ketik kode room lalu tekan <strong>Hubungkan</strong> agar Pad terhubung ke Dashboard.";
-        } else if (connectedPlayersCount < 2) {
-          startDesc.innerHTML = `Pad terhubung ke room <strong>${roomCode}</strong>. Menunggu minimal 2 pemain terhubung (saat ini ${connectedPlayersCount} HP).`;
-        } else {
-          startDesc.innerHTML = `<strong>${connectedPlayersCount} pemain terhubung!</strong> Tekan <strong>MULAI GAME</strong> untuk membuka papan dan memulai permainan.`;
-        }
+      if (dashBadge) {
+        dashBadge.textContent = dashboardConnected ? "Dash: Terhubung ✓" : "Dash: Belum";
+        dashBadge.className = dashboardConnected
+          ? "text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+          : "text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40";
+      }
       }
 
       const playersList = (gameState && Array.isArray(gameState.players))
