@@ -91,7 +91,7 @@
       <div id="slot-buttons" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
     </section>
 
-    <!-- Step 2: Start Game Gate Card (Muncul saat game belum dimulai) -->
+    <!-- Step 2: Start Game Gate Card -->
     <section id="start-gate-card" class="bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950/50 border border-emerald-500/30 rounded-2xl p-4 space-y-3 shadow-lg">
       <div class="flex items-center justify-between">
         <span class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">Tahap 3: Mulai Game</span>
@@ -148,11 +148,11 @@
     <!-- Step 5: Contextual Tile Action -->
     <section id="context-box" class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 min-h-[72px] flex items-center justify-between gap-3"></section>
 
-    <!-- Step 6: Owned Properties & Build House -->
+    <!-- Step 6: Owned Properties & Build House / Hotel / Sell Asset -->
     <section class="bg-slate-900/80 border border-slate-800 rounded-2xl p-3.5 flex-1 flex flex-col min-h-[150px]">
       <div class="flex items-center justify-between mb-2">
-        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">Properti & Bangun Rumah</h2>
-        <span class="text-[11px] text-slate-400">Biaya: Rp 100.000</span>
+        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">Properti, Bangun & Jual (80%)</h2>
+        <span class="text-[11px] text-slate-400">Rumah 100k • Hotel 200k</span>
       </div>
       <div id="owned-properties-list" class="flex-1 overflow-y-auto space-y-2 pr-1"></div>
     </section>
@@ -211,10 +211,7 @@
         reconnectTimer = null;
       }
       if (ws) {
-        try {
-          ws.onclose = null;
-          ws.close();
-        } catch (e) {}
+        try { ws.onclose = null; ws.close(); } catch (e) {}
       }
 
       isConnected = false;
@@ -229,28 +226,17 @@
           isConnected = true;
           dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0";
           statusText.textContent = "Pad Terhubung";
-          ws.send(JSON.stringify({
-            event: "JOIN_ROOM",
-            roomCode,
-            role: "pad",
-            slotIndex: selectedSlot
-          }));
+          ws.send(JSON.stringify({ event: "JOIN_ROOM", roomCode, role: "pad", slotIndex: selectedSlot }));
           renderPad();
         };
         ws.onmessage = (event) => {
           try {
             const msg = JSON.parse(event.data);
             if (msg.roomCode !== roomCode) return;
-            if (typeof msg.connectedPlayersCount === "number") {
-              connectedPlayersCount = msg.connectedPlayersCount;
-            }
-            if (msg.state) {
-              gameState = msg.state;
-            }
+            if (typeof msg.connectedPlayersCount === "number") connectedPlayersCount = msg.connectedPlayersCount;
+            if (msg.state) gameState = msg.state;
             renderPad();
-            if (msg.toast) {
-              showToast(msg.toast.message, msg.toast.type || "info");
-            }
+            if (msg.toast) showToast(msg.toast.message, msg.toast.type || "info");
           } catch (e) {}
         };
         ws.onclose = () => {
@@ -276,9 +262,7 @@
     function handleRoomInput(val) {
       const cleaned = (val || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10);
       const inputEl = document.getElementById("room-input");
-      if (inputEl && inputEl.value !== cleaned) {
-        inputEl.value = cleaned;
-      }
+      if (inputEl && inputEl.value !== cleaned) inputEl.value = cleaned;
     }
 
     function connectToRoom() {
@@ -301,7 +285,6 @@
     function handleStartGame() {
       const selectEl = document.getElementById("player-count-select");
       const chosenCount = Math.max(2, Math.min(4, Number(selectEl ? selectEl.value : 4) || 4));
-
       if (!isConnected || !ws || ws.readyState !== WebSocket.OPEN) {
         showToast("Pad belum terhubung ke server.", "warn");
         return;
@@ -310,15 +293,10 @@
         showToast("Minimal 2 pemain harus terhubung sebelum menekan Mulai Game.", "warn");
         return;
       }
-
       ws.send(JSON.stringify({
         event: "GAME_ACTION",
         roomCode,
-        action: {
-          type: "START_GAME",
-          slotIndex: selectedSlot,
-          playerCount: Math.min(connectedPlayersCount, chosenCount)
-        }
+        action: { type: "START_GAME", slotIndex: selectedSlot, playerCount: Math.min(connectedPlayersCount, chosenCount) }
       }));
     }
 
@@ -332,23 +310,16 @@
         showToast("Tekan tombol MULAI GAME terlebih dahulu.", "warn");
         return;
       }
-
       ws.send(JSON.stringify({
         event: "GAME_ACTION",
         roomCode,
-        action: {
-          type,
-          slotIndex: selectedSlot,
-          ...payload
-        }
+        action: { type, slotIndex: selectedSlot, ...payload }
       }));
     }
 
     function renderPad() {
       const inputEl = document.getElementById("room-input");
-      if (inputEl && document.activeElement !== inputEl) {
-        inputEl.value = roomCode;
-      }
+      if (inputEl && document.activeElement !== inputEl) inputEl.value = roomCode;
 
       const startGate = document.getElementById("start-gate-card");
       const startBtn = document.getElementById("btn-start-game");
@@ -356,15 +327,9 @@
       const lobbyBadge = document.getElementById("lobby-count-badge");
 
       const isStarted = Boolean(gameState && gameState.started);
-      if (startGate) {
-        startGate.classList.toggle("hidden", isStarted);
-      }
-      if (lobbyBadge) {
-        lobbyBadge.textContent = `${connectedPlayersCount}/4 HP Terhubung`;
-      }
-      if (startBtn) {
-        startBtn.disabled = !(isConnected && connectedPlayersCount >= 2);
-      }
+      if (startGate) startGate.classList.toggle("hidden", isStarted);
+      if (lobbyBadge) lobbyBadge.textContent = `${connectedPlayersCount}/4 HP Terhubung`;
+      if (startBtn) startBtn.disabled = !(isConnected && connectedPlayersCount >= 2);
       if (startDesc) {
         if (!isConnected) {
           startDesc.innerHTML = "Ketik kode room lalu tekan <strong>Hubungkan</strong> agar Pad terhubung ke Dashboard.";
@@ -379,9 +344,7 @@
         ? gameState.players
         : Game.PLAYER_COLORS.map((c, idx) => ({ id: idx, name: c.name, colorHex: c.hex, money: 1500000, position: 0, bankrupt: false }));
 
-      if (selectedSlot >= playersList.length) {
-        selectedSlot = 0;
-      }
+      if (selectedSlot >= playersList.length) selectedSlot = 0;
 
       const currentTurnPlayer = playersList[gameState ? gameState.currentPlayerIndex : 0];
       document.getElementById("active-turn-indicator").textContent =
@@ -401,14 +364,9 @@
           renderPad();
         };
         btn.className = `py-2.5 px-3 rounded-xl text-xs font-extrabold border transition flex items-center justify-center gap-1.5 ${
-          isSelected
-            ? "bg-white text-slate-950 border-white shadow"
-            : "bg-slate-800/90 text-slate-300 border-slate-700"
+          isSelected ? "bg-white text-slate-950 border-white shadow" : "bg-slate-800/90 text-slate-300 border-slate-700"
         }`;
-        btn.innerHTML = `
-          <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${p.colorHex}"></span>
-          <span class="truncate">${p.name}</span>
-        `;
+        btn.innerHTML = `<span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${p.colorHex}"></span><span class="truncate">${p.name}</span>`;
         slotWrap.appendChild(btn);
       });
 
@@ -427,16 +385,8 @@
         <div class="text-right shrink-0">
           <div class="text-base font-black text-emerald-400">${Game.formatRupiah(player.money)}</div>
           <span class="inline-block mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full ${
-            !isStarted
-              ? "bg-slate-800 text-slate-400"
-              : player.bankrupt
-              ? "bg-rose-500/20 text-rose-300"
-              : isMyTurn
-              ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
-              : "bg-slate-800 text-slate-400"
-          }">
-            ${!isStarted ? "LOBBY" : player.bankrupt ? "OUT" : isMyTurn ? "GILIRAN ANDA" : "MENUNGGU"}
-          </span>
+            !isStarted ? "bg-slate-800 text-slate-400" : player.bankrupt ? "bg-rose-500/20 text-rose-300" : isMyTurn ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40" : "bg-slate-800 text-slate-400"
+          }">${!isStarted ? "LOBBY" : player.bankrupt ? "OUT" : isMyTurn ? "GILIRAN ANDA" : "MENUNGGU"}</span>
         </div>
       `;
 
@@ -445,21 +395,26 @@
 
       const ctxEl = document.getElementById("context-box");
       const prop = isStarted ? gameState.ownership?.[tile.id] : null;
+      const currentLap = Number(player.lapsCompleted || 0);
+      const alreadyBoughtThisLap = Number(player.boughtInLap ?? -1) === currentLap;
+      const alreadyBuiltThisLap = Number(player.builtInLap ?? -1) === currentLap;
 
       if (isStarted && (tile.type === "property" || tile.type === "station") && !prop) {
-        const canBuy = isMyTurn && player.money >= tile.price;
+        const canBuy = isMyTurn && !alreadyBoughtThisLap && player.money >= tile.price;
         ctxEl.innerHTML = `
           <div>
-            <div class="text-[11px] font-bold uppercase text-amber-300">Properti Kosong</div>
+            <div class="text-[11px] font-bold uppercase ${alreadyBoughtThisLap ? "text-rose-300" : "text-amber-300"}">
+              ${alreadyBoughtThisLap ? "Kuota Beli Putaran Ini Habis" : "Properti Kosong"}
+            </div>
             <div class="text-sm font-extrabold text-white">${tile.name} • ${Game.formatRupiah(tile.price)}</div>
           </div>
           <button
             type="button"
             onclick="sendAction('BUY_TILE', { tileId: ${tile.id} })"
             ${!canBuy ? "disabled" : ""}
-            class="px-4 py-3 rounded-xl text-xs font-black bg-amber-400 hover:bg-amber-300 disabled:opacity-35 text-slate-950 active:scale-95 transition shrink-0"
+            class="px-4 py-3 rounded-xl text-xs font-black bg-amber-400 hover:bg-amber-300 disabled:opacity-25 disabled:grayscale cursor-not-allowed text-slate-950 active:scale-95 transition shrink-0"
           >
-            BELI
+            ${alreadyBoughtThisLap ? "SUDAH BELI" : "BELI"}
           </button>
         `;
       } else {
@@ -482,27 +437,42 @@
         entries.forEach(([tileIdStr, propData]) => {
           const tId = Number(tileIdStr);
           const t = Game.TILES[tId];
-          const canBuild = isMyTurn && t.type === "property" && propData.houses < 4 && player.money >= Game.HOUSE_COST;
+          const isOnThisTile = player.position === tId;
+          const has4Houses = (propData.houses || 0) >= 4;
+          const hasHotel = Boolean(propData.hotel);
+          const buildCost = has4Houses ? Game.HOTEL_COST : Game.HOUSE_COST;
+          const canBuild = isMyTurn && t.type === "property" && isOnThisTile && !alreadyBuiltThisLap && !hasHotel && player.money >= buildCost;
+          const sellValue = Game.getAssetBankBuybackValue(t, propData);
 
           const row = document.createElement("div");
           row.className = "p-2.5 rounded-xl bg-slate-950/90 border border-slate-800 flex items-center justify-between gap-2";
           row.innerHTML = `
             <div class="min-w-0">
-              <div class="text-xs font-bold text-white truncate">${t.name}</div>
-              <div class="text-[10px] text-slate-400">Sewa: ${Game.formatRupiah(Game.getTileRent(t, propData))} • Rumah: ${propData.houses}/4</div>
+              <div class="text-xs font-bold text-white truncate">${t.badgeIcon || ""} ${t.name} ${isOnThisTile ? '<span class="text-[9px] text-emerald-400">(Di sini)</span>' : ""}</div>
+              <div class="text-[10px] text-slate-400">Sewa: ${Game.formatRupiah(Game.getTileRent(t, propData))} • ${Game.formatBuildingLabel(propData)}</div>
             </div>
-            ${
-              t.type === "property"
-                ? `<button
-                    type="button"
-                    onclick="sendAction('BUILD_HOUSE', { tileId: ${tId} })"
-                    ${!canBuild ? "disabled" : ""}
-                    class="px-3 py-1.5 rounded-lg text-[11px] font-black bg-emerald-500 hover:bg-emerald-400 disabled:opacity-30 text-slate-950 shrink-0 transition"
-                   >
-                    + Rumah
-                   </button>`
-                : `<span class="text-[10px] px-2 py-1 rounded bg-slate-800 text-slate-400 font-semibold">Stasiun</span>`
-            }
+            <div class="flex items-center gap-1.5 shrink-0">
+              ${
+                t.type === "property"
+                  ? `<button
+                      type="button"
+                      onclick="sendAction('BUILD_HOUSE', { tileId: ${tId} })"
+                      ${!canBuild ? "disabled" : ""}
+                      class="px-2.5 py-1.5 rounded-lg text-[10px] font-black bg-emerald-500 hover:bg-emerald-400 disabled:opacity-25 disabled:grayscale text-slate-950 transition"
+                     >
+                      ${hasHotel ? "MAX" : has4Houses ? "+ Hotel" : "+ Rumah"}
+                     </button>`
+                  : ""
+              }
+              <button
+                type="button"
+                onclick="sendAction('SELL_ASSET', { tileId: ${tId} })"
+                ${!isMyTurn ? "disabled" : ""}
+                class="px-2.5 py-1.5 rounded-lg text-[10px] font-black bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/50 disabled:opacity-25 text-amber-200 transition"
+              >
+                Jual ${Math.round(sellValue / 1000)}k
+              </button>
+            </div>
           `;
           ownedEl.appendChild(row);
         });
@@ -512,9 +482,7 @@
     window.addEventListener("DOMContentLoaded", () => {
       document.getElementById("room-input").value = roomCode;
       renderPad();
-      if (urlParams.get("autoconnect") === "1") {
-        connectRelay();
-      }
+      if (urlParams.get("autoconnect") === "1") connectRelay();
     });
   </script>
 </body>
