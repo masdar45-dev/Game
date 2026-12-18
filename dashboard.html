@@ -341,9 +341,21 @@
       const overlayEl = document.getElementById("standby-overlay");
       const statusText = document.getElementById("standby-status-text");
       const pillsWrap = document.getElementById("standby-pad-pills");
-      renderDiagBadge(isDashboardActive ? "OPEN" : "WAIT");
+
+      if (phaseBadge) {
+        if (gameState.started) {
+          phaseBadge.textContent = "Tahap 4: Game Aktif (game.js)";
+          phaseBadge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30";
+        } else if (padCount >= 2) {
+          phaseBadge.textContent = `Tahap 2/3: ${padCount} Pad Terhubung • Menunggu Mulai`;
+          phaseBadge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30";
+        } else {
+          phaseBadge.textContent = isDashboardActive ? "Tahap 1: Dashboard Aktif • Menunggu Pad" : "Menghubungkan Dashboard...";
+          phaseBadge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30";
         }
       }
+
+      renderDiagBadge(isDashboardActive ? "OPEN" : "WAIT");
 
       if (overlayEl) {
         if (gameState.started) {
