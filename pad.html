@@ -18,6 +18,51 @@
     body { font-family: 'Inter', system-ui, sans-serif; background-color: #020617; color: #f8fafc; touch-action: manipulation; }
     ::-webkit-scrollbar { width: 5px; height: 5px; }
     ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 9999px; }
+
+    /* Papan mini di Pad HP untuk main jarak jauh */
+    .pad-board-grid {
+      display: grid;
+      grid-template-columns: 1.35fr repeat(9, 1fr) 1.35fr;
+      grid-template-rows: 1.35fr repeat(9, 1fr) 1.35fr;
+      aspect-ratio: 1 / 1;
+      width: 100%;
+      max-width: 440px;
+      margin: 0 auto;
+      background: #cfe8d5;
+      border: 3px solid #78350f;
+      border-radius: 14px;
+      position: relative;
+      user-select: none;
+    }
+    .pad-board-grid .board-center {
+      grid-column: 2 / 11;
+      grid-row: 2 / 11;
+      background: radial-gradient(circle at top, rgba(254, 243, 199, 0.9) 0%, rgba(244, 251, 246, 0.97) 60%, #dcf2e3 100%);
+      border: 1.5px solid #92400e;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.4rem;
+      overflow: hidden;
+    }
+    .pad-board-grid .tile-cell {
+      border: 0.5px solid #475569;
+      background: #ffffff;
+      color: #0f172a;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+    }
+    @keyframes padTokenHop {
+      0%, 100% { transform: translateY(0) scale(1); }
+      50% { transform: translateY(-6px) scale(1.2); }
+    }
+    .pad-board-grid .token-hop {
+      animation: padTokenHop 0.5s ease-in-out infinite;
+    }
   </style>
 </head>
 <body class="min-h-dvh w-full flex flex-col bg-slate-950 text-slate-100 select-none">
@@ -39,6 +84,26 @@
   </header>
 
   <main class="flex-1 w-full max-w-xl mx-auto p-3 sm:p-4 flex flex-col justify-between gap-3.5">
+    <!-- Papan Mini di Paling Atas setelah Header -->
+    <section id="pad-board-section" class="bg-slate-900/80 border border-amber-800/40 rounded-2xl p-2.5 shadow-lg">
+      <div class="flex items-center justify-between mb-1.5 px-1">
+        <span class="text-[10px] font-black uppercase tracking-wider text-amber-300">Papan Online (Mode Jarak Jauh)</span>
+        <span id="pad-board-round" class="text-[10px] font-bold text-slate-400">RONDE #1</span>
+      </div>
+      <div id="pad-board-grid" class="pad-board-grid"></div>
+    </section>
+
+    <!-- Tombol Lempar Dadu & Akhiri Giliran tepat di bawah board -->
+    <section class="grid grid-cols-2 gap-2.5">
+      <button id="btn-roll" type="button" onclick="sendAction('ROLL_DICE')" class="py-4 px-4 rounded-2xl font-black text-sm sm:text-base tracking-wide bg-gradient-to-r from-emerald-400 to-teal-500 hover:from-emerald-300 hover:to-teal-400 disabled:opacity-35 disabled:cursor-not-allowed text-slate-950 shadow-xl active:scale-[0.98] transition flex items-center justify-center gap-2">
+        <span class="text-xl">🎲</span><span>LEMPAR DADU</span>
+      </button>
+      <button id="btn-end-turn" type="button" onclick="sendAction('END_TURN')" class="py-4 px-4 rounded-2xl font-extrabold text-sm sm:text-base bg-slate-800 hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed text-white border border-slate-600 active:scale-[0.98] transition flex items-center justify-center gap-2">
+        <span>⏭️</span><span>AKHIRI GILIRAN</span>
+      </button>
+    </section>
+
+    <!-- Pilihan Slot HP 1-4 -->
     <section class="bg-slate-900/80 border border-slate-800 rounded-2xl p-3">
       <div class="flex items-center justify-between mb-2">
         <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Pilih Slot HP (1–4 Pemain)</span>
@@ -66,15 +131,6 @@
 
     <section id="player-info-card" class="bg-gradient-to-br from-slate-900 to-slate-900/70 border border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-3 shadow-lg"></section>
 
-    <section class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-      <button id="btn-roll" type="button" onclick="sendAction('ROLL_DICE')" class="py-5 px-5 rounded-2xl font-black text-lg tracking-wide bg-gradient-to-r from-emerald-400 to-teal-500 hover:from-emerald-300 hover:to-teal-400 disabled:opacity-35 disabled:cursor-not-allowed text-slate-950 shadow-xl active:scale-[0.98] transition flex items-center justify-center gap-2.5">
-        <span class="text-2xl">🎲</span><span>LEMPAR DADU</span>
-      </button>
-      <button id="btn-end-turn" type="button" onclick="sendAction('END_TURN')" class="py-5 px-5 rounded-2xl font-extrabold text-base bg-slate-800 hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed text-white border border-slate-600 active:scale-[0.98] transition flex items-center justify-center gap-2">
-        <span>⏭️</span><span>AKHIRI GILIRAN</span>
-      </button>
-    </section>
-
     <section id="context-box" class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 min-h-[72px] flex items-center justify-between gap-3"></section>
 
     <section class="bg-slate-900/80 border border-slate-800 rounded-2xl p-3.5 flex-1 flex flex-col min-h-[150px]">
@@ -87,7 +143,50 @@
   </main>
 
   <script>
-    const Game = window.MonopolyGame;
+    const DEFAULT_SLOTS = [
+      { id: 0, name: "HP 1 (Merah)", colorHex: "#f43f5e", badge: "HP 1" },
+      { id: 1, name: "HP 2 (Biru)", colorHex: "#0ea5e9", badge: "HP 2" },
+      { id: 2, name: "HP 3 (Emas)", colorHex: "#f59e0b", badge: "HP 3" },
+      { id: 3, name: "HP 4 (Hijau)", colorHex: "#10b981", badge: "HP 4" }
+    ];
+
+    const Game = window.MonopolyGame || {
+      TILES: [{ id: 0, name: "START", type: "start", group: "START", color: "#10b981", price: 0, rent: 0, desc: "" }],
+      PLAYER_COLORS: DEFAULT_SLOTS,
+      HOUSE_COST: 100000,
+      HOTEL_COST: 200000,
+      formatRupiah: (n) => "Rp " + Number(n || 0).toLocaleString("id-ID"),
+      getTileRent: (t) => (t && t.rent) || 0,
+      getAssetBankBuybackValue: (t) => Math.round(((t && t.price) || 0) * 0.8),
+      formatBuildingLabel: () => "0 Rumah",
+      createGameState: (count, names, roomCode, started) => ({
+        roomCode,
+        started: Boolean(started),
+        turnNumber: 1,
+        currentPlayerIndex: 0,
+        dice: [1, 1],
+        isRolling: false,
+        isMoving: false,
+        hasRolledThisTurn: false,
+        lastCardMessage: "Menunggu koneksi...",
+        ownership: {},
+        players: (names || []).slice(0, count).map((name, i) => ({
+          id: i,
+          name,
+          badge: `HP ${i + 1}`,
+          colorHex: DEFAULT_SLOTS[i]?.colorHex || "#10b981",
+          money: 1500000,
+          position: 0,
+          bankrupt: false,
+          lapsCompleted: 0,
+          boughtInLap: -1,
+          builtInLap: -1
+        })),
+        logs: []
+      }),
+      renderBoardToGrid: () => {}
+    };
+
     const urlParams = new URLSearchParams(window.location.search);
     let roomCode = (urlParams.get("room") || "NUSA88").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10) || "NUSA88";
     let selectedSlot = Math.max(0, Math.min(3, Number(urlParams.get("slot") || 0)));
@@ -103,11 +202,13 @@
     }
 
     document.addEventListener("fullscreenchange", () => {
-      document.getElementById("btn-fullscreen").textContent = document.fullscreenElement ? "✕" : "⛶";
+      const btn = document.getElementById("btn-fullscreen");
+      if (btn) btn.textContent = document.fullscreenElement ? "✕" : "⛶";
     });
 
     function showToast(msg, type = "info") {
       const wrap = document.getElementById("toast-container");
+      if (!wrap) return;
       const el = document.createElement("div");
       const map = {
         info: "bg-slate-900 border-slate-700 text-slate-100",
@@ -118,7 +219,10 @@
       el.className = `px-4 py-2.5 rounded-2xl border shadow-xl text-xs font-bold ${map[type] || map.info}`;
       el.textContent = msg;
       wrap.appendChild(el);
-      setTimeout(() => { el.style.opacity = "0"; setTimeout(() => el.remove(), 250); }, 2400);
+      setTimeout(() => {
+        el.style.opacity = "0";
+        setTimeout(() => el.remove(), 250);
+      }, 2400);
     }
 
     function getWsEndpoint() {
@@ -127,21 +231,26 @@
     }
 
     function connectRelay() {
-      if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
-      if (ws) { try { ws.onclose = null; ws.close(); } catch (e) {} }
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      if (ws) {
+        try { ws.onclose = null; ws.close(); } catch (e) {}
+      }
 
       isConnected = false;
       const dot = document.getElementById("ws-dot");
       const statusText = document.getElementById("ws-status-text");
-      dot.className = "w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0";
-      statusText.textContent = "Menghubungkan...";
+      if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0";
+      if (statusText) statusText.textContent = "Menghubungkan...";
 
       try {
         ws = new WebSocket(getWsEndpoint());
         ws.onopen = () => {
           isConnected = true;
-          dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0";
-          statusText.textContent = "Pad Terhubung";
+          if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0";
+          if (statusText) statusText.textContent = "Pad Terhubung";
           ws.send(JSON.stringify({ event: "JOIN_ROOM", roomCode, role: "pad", slotIndex: selectedSlot }));
           renderPad();
         };
@@ -150,6 +259,9 @@
             const msg = JSON.parse(event.data);
             if (msg.roomCode !== roomCode) return;
             if (typeof msg.connectedPlayersCount === "number") connectedPlayersCount = msg.connectedPlayersCount;
+            if (Array.isArray(msg.connectedSlots) && msg.connectedSlots.length > connectedPlayersCount) {
+              connectedPlayersCount = msg.connectedSlots.length;
+            }
             if (msg.state) gameState = msg.state;
             renderPad();
             if (msg.toast) showToast(msg.toast.message, msg.toast.type || "info");
@@ -157,15 +269,15 @@
         };
         ws.onclose = () => {
           isConnected = false;
-          dot.className = "w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0";
-          statusText.textContent = "Terputus";
+          if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0";
+          if (statusText) statusText.textContent = "Terputus";
           renderPad();
           reconnectTimer = setTimeout(connectRelay, 2200);
         };
         ws.onerror = () => {
           isConnected = false;
-          dot.className = "w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0";
-          statusText.textContent = "Error Koneksi";
+          if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0";
+          if (statusText) statusText.textContent = "Error Koneksi";
           renderPad();
         };
       } catch (e) {
@@ -212,6 +324,46 @@
       ws.send(JSON.stringify({ event: "GAME_ACTION", roomCode, action: { type, slotIndex: selectedSlot, ...payload } }));
     }
 
+    function renderSlotButtons(playersList, isStarted) {
+      const slotWrap = document.getElementById("slot-buttons");
+      if (!slotWrap) return;
+
+      const palette = (Array.isArray(Game.PLAYER_COLORS) && Game.PLAYER_COLORS.length > 0)
+        ? Game.PLAYER_COLORS
+        : DEFAULT_SLOTS;
+
+      const maxSlots = isStarted ? Math.max(2, playersList.length) : 4;
+      const slotsToRender = [];
+      for (let idx = 0; idx < maxSlots; idx++) {
+        const existing = playersList[idx];
+        const fallback = palette[idx] || DEFAULT_SLOTS[idx % DEFAULT_SLOTS.length];
+        slotsToRender.push({
+          id: idx,
+          name: (existing && existing.name) || fallback.name,
+          colorHex: (existing && existing.colorHex) || fallback.hex || fallback.colorHex
+        });
+      }
+
+      slotWrap.innerHTML = "";
+      slotsToRender.forEach((p, idx) => {
+        const isSelected = idx === selectedSlot;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.onclick = () => {
+          selectedSlot = idx;
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ event: "JOIN_ROOM", roomCode, role: "pad", slotIndex: selectedSlot }));
+          }
+          renderPad();
+        };
+        btn.className = `py-2.5 px-3 rounded-xl text-xs font-extrabold border transition flex items-center justify-center gap-1.5 ${
+          isSelected ? "bg-white text-slate-950 border-white shadow" : "bg-slate-800/90 text-slate-300 border-slate-700"
+        }`;
+        btn.innerHTML = `<span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${p.colorHex}"></span><span class="truncate">${p.name}</span>`;
+        slotWrap.appendChild(btn);
+      });
+    }
+
     function renderPad() {
       const inputEl = document.getElementById("room-input");
       if (inputEl && document.activeElement !== inputEl) inputEl.value = roomCode;
@@ -233,53 +385,60 @@
           : `<strong>${connectedPlayersCount} pemain terhubung!</strong> Tekan <strong>MULAI GAME</strong> untuk membuka papan dan memulai permainan.`;
       }
 
-      const playersList = (gameState && Array.isArray(gameState.players))
+      const playersList = (gameState && Array.isArray(gameState.players) && gameState.players.length > 0)
         ? gameState.players
-        : Game.PLAYER_COLORS.map((c, idx) => ({ id: idx, name: c.name, colorHex: c.hex, money: 1500000, position: 0, bankrupt: false }));
+        : DEFAULT_SLOTS.map((c, idx) => ({ id: idx, name: c.name, colorHex: c.colorHex, money: 1500000, position: 0, bankrupt: false }));
 
-      if (selectedSlot >= playersList.length) selectedSlot = 0;
+      const maxSlotIndex = isStarted ? playersList.length - 1 : 3;
+      if (selectedSlot < 0 || selectedSlot > maxSlotIndex) selectedSlot = 0;
 
       const currentTurnPlayer = playersList[gameState ? gameState.currentPlayerIndex : 0];
-      document.getElementById("active-turn-indicator").textContent = isStarted && currentTurnPlayer ? `Giliran: ${currentTurnPlayer.name}` : "Menunggu Mulai";
+      const turnIndicatorEl = document.getElementById("active-turn-indicator");
+      if (turnIndicatorEl) {
+        turnIndicatorEl.textContent = isStarted && currentTurnPlayer ? `Giliran: ${currentTurnPlayer.name}` : "Menunggu Mulai";
+      }
 
-      const slotWrap = document.getElementById("slot-buttons");
-      slotWrap.innerHTML = "";
-      playersList.forEach((p, idx) => {
-        const isSelected = idx === selectedSlot;
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.onclick = () => {
-          selectedSlot = idx;
-          if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ event: "JOIN_ROOM", roomCode, role: "pad", slotIndex: selectedSlot }));
-          renderPad();
-        };
-        btn.className = `py-2.5 px-3 rounded-xl text-xs font-extrabold border transition flex items-center justify-center gap-1.5 ${isSelected ? "bg-white text-slate-950 border-white shadow" : "bg-slate-800/90 text-slate-300 border-slate-700"}`;
-        btn.innerHTML = `<span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${p.colorHex}"></span><span class="truncate">${p.name}</span>`;
-        slotWrap.appendChild(btn);
-      });
+      renderSlotButtons(playersList, isStarted);
 
-      const player = playersList[selectedSlot];
+      const player = playersList[selectedSlot] || playersList[0];
       const isMyTurn = isStarted && gameState.currentPlayerIndex === selectedSlot && !player.bankrupt;
-      const tile = Game.TILES[player.position] || Game.TILES[0];
+      const tile = (Game.TILES && Game.TILES[player.position]) || { id: 0, name: "START", type: "start", price: 0, rent: 0 };
 
-      document.getElementById("player-info-card").innerHTML = `
-        <div class="min-w-0">
-          <div class="flex items-center gap-2">
-            <span class="w-3.5 h-3.5 rounded-full shrink-0" style="background:${player.colorHex}"></span>
-            <h1 class="text-base font-black text-white truncate">${player.name}</h1>
+      const infoCardEl = document.getElementById("player-info-card");
+      if (infoCardEl) {
+        infoCardEl.innerHTML = `
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="w-3.5 h-3.5 rounded-full shrink-0" style="background:${player.colorHex}"></span>
+              <h1 class="text-base font-black text-white truncate">${player.name}</h1>
+            </div>
+            <p class="text-xs text-slate-400 mt-0.5 truncate">Petak: <strong class="text-slate-200">${tile.name}</strong></p>
           </div>
-          <p class="text-xs text-slate-400 mt-0.5 truncate">Petak: <strong class="text-slate-200">${tile.name}</strong></p>
-        </div>
-        <div class="text-right shrink-0">
-          <div class="text-base font-black text-emerald-400">${Game.formatRupiah(player.money)}</div>
-          <span class="inline-block mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full ${!isStarted ? "bg-slate-800 text-slate-400" : player.bankrupt ? "bg-rose-500/20 text-rose-300" : isMyTurn ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40" : "bg-slate-800 text-slate-400"}">
-            ${!isStarted ? "LOBBY" : player.bankrupt ? "OUT" : isMyTurn ? "GILIRAN ANDA" : "MENUNGGU"}
-          </span>
-        </div>
-      `;
+          <div class="text-right shrink-0">
+            <div class="text-base font-black text-emerald-400">${Game.formatRupiah(player.money)}</div>
+            <span class="inline-block mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full ${!isStarted ? "bg-slate-800 text-slate-400" : player.bankrupt ? "bg-rose-500/20 text-rose-300" : isMyTurn ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40" : "bg-slate-800 text-slate-400"}">
+              ${!isStarted ? "LOBBY" : player.bankrupt ? "OUT" : isMyTurn ? "GILIRAN ANDA" : "MENUNGGU"}
+            </span>
+          </div>
+        `;
+      }
 
-      document.getElementById("btn-roll").disabled = !isMyTurn || gameState.isRolling || gameState.hasRolledThisTurn;
-      document.getElementById("btn-end-turn").disabled = !isMyTurn || gameState.isRolling;
+      const rollBtn = document.getElementById("btn-roll");
+      const endTurnBtn = document.getElementById("btn-end-turn");
+      if (rollBtn) rollBtn.disabled = !isMyTurn || Boolean(gameState && (gameState.isRolling || gameState.hasRolledThisTurn));
+      if (endTurnBtn) endTurnBtn.disabled = !isMyTurn || Boolean(gameState && gameState.isRolling);
+
+      const boardRoundEl = document.getElementById("pad-board-round");
+      const boardGridEl = document.getElementById("pad-board-grid");
+      if (boardRoundEl) boardRoundEl.textContent = `RONDE #${(gameState && gameState.turnNumber) || 1}`;
+      if (boardGridEl && typeof Game.renderBoardToGrid === "function") {
+        try {
+          const boardState = gameState || Game.createGameState(4, DEFAULT_SLOTS.map((c) => c.name), roomCode, false);
+          Game.renderBoardToGrid(boardGridEl, boardState, player.position, null);
+        } catch (err) {
+          console.error("Pad board render error:", err);
+        }
+      }
 
       const ctxEl = document.getElementById("context-box");
       const prop = isStarted ? gameState.ownership?.[tile.id] : null;
@@ -289,83 +448,71 @@
       const tileType = String(tile.type || "").toLowerCase();
       const isBuyableTile = isStarted && (tileType === "property" || tileType === "station");
 
-      if (isBuyableTile && !prop) {
-        const canBuy = isMyTurn && !alreadyBoughtThisLap && player.money >= (tile.price || 0);
-        const statusLabel = alreadyBoughtThisLap
-          ? "Kuota Beli Putaran Ini Habis"
-          : !isMyTurn
-          ? `Properti Kosong • Giliran ${currentTurnPlayer ? currentTurnPlayer.name : "Lain"}`
-          : player.money < (tile.price || 0)
-          ? "Saldo Kurang"
-          : "Properti Kosong";
-        const buttonLabel = alreadyBoughtThisLap
-          ? "SUDAH BELI"
-          : !isMyTurn
-          ? "BELI (TUNGGU)"
-          : "BELI";
+      if (ctxEl) {
+        if (isBuyableTile && !prop) {
+          const canBuy = isMyTurn && !alreadyBoughtThisLap && player.money >= (tile.price || 0);
+          const statusLabel = alreadyBoughtThisLap
+            ? "Kuota Beli Putaran Ini Habis"
+            : !isMyTurn
+            ? `Properti Kosong • Giliran ${currentTurnPlayer ? currentTurnPlayer.name : "Lain"}`
+            : player.money < (tile.price || 0)
+            ? "Saldo Kurang"
+            : "Properti Kosong";
+          const buttonLabel = alreadyBoughtThisLap
+            ? "SUDAH BELI"
+            : !isMyTurn
+            ? "BELI (TUNGGU)"
+            : "BELI";
 
-        ctxEl.innerHTML = `
-          <div class="min-w-0">
-            <div class="text-[11px] font-bold uppercase truncate ${alreadyBoughtThisLap ? "text-rose-300" : "text-amber-300"}">
-              ${statusLabel}
+          ctxEl.innerHTML = `
+            <div class="min-w-0">
+              <div class="text-[11px] font-bold uppercase truncate ${alreadyBoughtThisLap ? "text-rose-300" : "text-amber-300"}">${statusLabel}</div>
+              <div class="text-sm font-extrabold text-white truncate">${tile.badgeIcon || ""} ${tile.name} • ${Game.formatRupiah(tile.price)}</div>
             </div>
-            <div class="text-sm font-extrabold text-white truncate">${tile.badgeIcon || ""} ${tile.name} • ${Game.formatRupiah(tile.price)}</div>
-          </div>
-          <button
-            type="button"
-            onclick="sendAction('BUY_TILE', { tileId: ${tile.id} })"
-            ${!canBuy ? "disabled" : ""}
-            class="px-4 py-3 rounded-xl text-xs font-black bg-amber-400 hover:bg-amber-300 disabled:opacity-35 disabled:grayscale disabled:cursor-not-allowed text-slate-950 active:scale-95 transition shrink-0"
-          >
-            ${buttonLabel}
-          </button>
-        `;
-      } else if (isBuyableTile && prop) {
-        const owner = playersList[prop.ownerId];
-        ctxEl.innerHTML = `
-          <div class="text-xs text-slate-300 leading-relaxed">
-            <strong class="text-white">${tile.name}</strong> milik <strong style="color:${owner ? owner.colorHex : "#e2e8f0"}">${owner ? owner.name : "Pemain"}</strong> • Sewa ${Game.formatRupiah(Game.getTileRent(tile, prop))}
-          </div>
-        `;
-      } else {
-        ctxEl.innerHTML = `
-          <div class="text-xs text-slate-300 leading-relaxed">
-            ${(gameState && gameState.lastCardMessage) || "Hubungkan ke room lalu tekan MULAI GAME untuk bermain."}
-          </div>
-        `;
+            <button type="button" onclick="sendAction('BUY_TILE', { tileId: ${tile.id} })" ${!canBuy ? "disabled" : ""} class="px-4 py-3 rounded-xl text-xs font-black bg-amber-400 hover:bg-amber-300 disabled:opacity-35 disabled:grayscale disabled:cursor-not-allowed text-slate-950 active:scale-95 transition shrink-0">${buttonLabel}</button>
+          `;
+        } else if (isBuyableTile && prop) {
+          const owner = playersList[prop.ownerId];
+          ctxEl.innerHTML = `<div class="text-xs text-slate-300 leading-relaxed"><strong class="text-white">${tile.name}</strong> milik <strong style="color:${owner ? owner.colorHex : "#e2e8f0"}">${owner ? owner.name : "Pemain"}</strong> • Sewa ${Game.formatRupiah(Game.getTileRent(tile, prop))}</div>`;
+        } else {
+          ctxEl.innerHTML = `<div class="text-xs text-slate-300 leading-relaxed">${(gameState && gameState.lastCardMessage) || "Hubungkan ke room lalu tekan MULAI GAME untuk bermain."}</div>`;
+        }
       }
 
       const ownedEl = document.getElementById("owned-properties-list");
-      ownedEl.innerHTML = "";
-      const entries = isStarted ? Object.entries(gameState.ownership || {}).filter(([, val]) => val.ownerId === player.id) : [];
+      if (ownedEl) {
+        ownedEl.innerHTML = "";
+        const entries = isStarted ? Object.entries(gameState.ownership || {}).filter(([, val]) => val.ownerId === player.id) : [];
 
-      if (entries.length === 0) {
-        ownedEl.innerHTML = `<div class="text-xs text-slate-500 text-center py-5">Belum ada properti yang dimiliki.</div>`;
-      } else {
-        entries.forEach(([tileIdStr, propData]) => {
-          const tId = Number(tileIdStr);
-          const t = Game.TILES[tId];
-          const isOnThisTile = player.position === tId;
-          const has4Houses = (propData.houses || 0) >= 4;
-          const hasHotel = Boolean(propData.hotel);
-          const buildCost = has4Houses ? Game.HOTEL_COST : Game.HOUSE_COST;
-          const canBuild = isMyTurn && t.type === "property" && isOnThisTile && !alreadyBuiltThisLap && !hasHotel && player.money >= buildCost;
-          const sellValue = Game.getAssetBankBuybackValue(t, propData);
+        if (entries.length === 0) {
+          ownedEl.innerHTML = `<div class="text-xs text-slate-500 text-center py-5">Belum ada properti yang dimiliki.</div>`;
+        } else {
+          entries.forEach(([tileIdStr, propData]) => {
+            const tId = Number(tileIdStr);
+            const t = Game.TILES[tId];
+            if (!t) return;
+            const isOnThisTile = player.position === tId;
+            const has4Houses = (propData.houses || 0) >= 4;
+            const hasHotel = Boolean(propData.hotel);
+            const buildCost = has4Houses ? Game.HOTEL_COST : Game.HOUSE_COST;
+            const canBuild = isMyTurn && t.type === "property" && isOnThisTile && !alreadyBuiltThisLap && !hasHotel && player.money >= buildCost;
+            const sellValue = Game.getAssetBankBuybackValue(t, propData);
 
-          const row = document.createElement("div");
-          row.className = "p-2.5 rounded-xl bg-slate-950/90 border border-slate-800 flex items-center justify-between gap-2";
-          row.innerHTML = `
-            <div class="min-w-0">
-              <div class="text-xs font-bold text-white truncate">${t.name} ${isOnThisTile ? '<span class="text-[9px] text-emerald-400">(Di sini)</span>' : ""}</div>
-              <div class="text-[10px] text-slate-400">Sewa: ${Game.formatRupiah(Game.getTileRent(t, propData))} • ${Game.formatBuildingLabel(propData)}</div>
-            </div>
-            <div class="flex items-center gap-1.5 shrink-0">
-              ${t.type === "property" ? `<button type="button" onclick="sendAction('BUILD_HOUSE', { tileId: ${tId} })" ${!canBuild ? "disabled" : ""} class="px-2.5 py-1.5 rounded-lg text-[10px] font-black bg-emerald-500 hover:bg-emerald-400 disabled:opacity-25 disabled:grayscale text-slate-950 transition">${hasHotel ? "MAX" : has4Houses ? "+ Hotel" : "+ Rumah"}</button>` : ""}
-              <button type="button" onclick="sendAction('SELL_ASSET', { tileId: ${tId} })" ${!isMyTurn ? "disabled" : ""} class="px-2.5 py-1.5 rounded-lg text-[10px] font-black bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/50 disabled:opacity-25 text-amber-200 transition">Jual ${Math.round(sellValue / 1000)}k</button>
-            </div>
-          `;
-          ownedEl.appendChild(row);
-        });
+            const row = document.createElement("div");
+            row.className = "p-2.5 rounded-xl bg-slate-950/90 border border-slate-800 flex items-center justify-between gap-2";
+            row.innerHTML = `
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-white truncate">${t.name} ${isOnThisTile ? '<span class="text-[9px] text-emerald-400">(Di sini)</span>' : ""}</div>
+                <div class="text-[10px] text-slate-400">Sewa: ${Game.formatRupiah(Game.getTileRent(t, propData))} • ${Game.formatBuildingLabel(propData)}</div>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                ${t.type === "property" ? `<button type="button" onclick="sendAction('BUILD_HOUSE', { tileId: ${tId} })" ${!canBuild ? "disabled" : ""} class="px-2.5 py-1.5 rounded-lg text-[10px] font-black bg-emerald-500 hover:bg-emerald-400 disabled:opacity-25 disabled:grayscale text-slate-950 transition">${hasHotel ? "MAX" : has4Houses ? "+ Hotel" : "+ Rumah"}</button>` : ""}
+                <button type="button" onclick="sendAction('SELL_ASSET', { tileId: ${tId} })" ${!isMyTurn ? "disabled" : ""} class="px-2.5 py-1.5 rounded-lg text-[10px] font-black bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/50 disabled:opacity-25 text-amber-200 transition">Jual ${Math.round(sellValue / 1000)}k</button>
+              </div>
+            `;
+            ownedEl.appendChild(row);
+          });
+        }
       }
     }
 
