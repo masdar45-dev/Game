@@ -723,32 +723,6 @@
 
       return { changed: false, asyncRolling: false };
     }
-      if (prop.houses >= 4 || player.money < HOUSE_COST) {
-        return { changed: false, asyncRolling: false };
-      }
-
-      player.money -= HOUSE_COST;
-      prop.houses += 1;
-      const msg = `${player.name} membangun rumah #${prop.houses} di ${tile.name}.`;
-      state.lastCardMessage = msg;
-      state.tilePopup = {
-        id: Date.now() + Math.random(),
-        category: "PEMBANGUNAN PROPERTI",
-        accent: "#10b981",
-        title: tile.name.toUpperCase(),
-        subtitle: `${player.name} • Rumah ke-${prop.houses} dari 4`,
-        description: `Sewa baru di ${tile.name} meningkat menjadi ${formatRupiah(getTileRent(tile, prop))}.`,
-        amountText: `-${formatRupiah(HOUSE_COST)}`,
-        amountTone: "positive"
-      };
-      addLog(state, msg);
-      return {
-        changed: true,
-        asyncRolling: false,
-        selectedTileId: tId,
-        toast: { message: msg, type: "success" }
-      };
-    }
 
     // Aturan #5: Jual aset ke bank dengan nilai 80% dari dana tanah + rumah
     if (action.type === "SELL_ASSET") {
