@@ -1,4 +1,3 @@
-
 // ============================================================================
 // Monopoli Nusantara — Railway WebSocket Relay & Static File Server (server.js)
 // ============================================================================
@@ -73,12 +72,19 @@ function getOrCreateRoom(roomCode) {
 
 function recomputeConnectedSlots(room) {
   const slots = new Set();
+  let dashCount = 0;
   for (const client of room.clients) {
-    if (client.readyState === 1 && client.meta && client.meta.role === "pad" && typeof client.meta.slotIndex === "number") {
-      slots.add(client.meta.slotIndex);
+    if (client.readyState === 1 && client.meta) {
+      if (client.meta.role === "dashboard") {
+        dashCount += 1;
+      }
+      if (client.meta.role === "pad" && typeof client.meta.slotIndex === "number") {
+        slots.add(client.meta.slotIndex);
+      }
     }
   }
   room.connectedSlots = slots;
+  room.dashboardCount = dashCount;
   return slots.size;
 }
 
@@ -87,6 +93,7 @@ function broadcastToRoom(roomCode, dataObj, excludeSocket = null) {
   if (!entry) return;
   const count = recomputeConnectedSlots(entry);
   const connectedSlots = Array.from(entry.connectedSlots).sort((a, b) => a - b);
+  const dashCount = entry.dashboardCount || 0;
 
   for (const client of entry.clients) {
     if (client !== excludeSocket && client.readyState === 1) {
@@ -94,7 +101,9 @@ function broadcastToRoom(roomCode, dataObj, excludeSocket = null) {
         client.send(JSON.stringify({
           ...dataObj,
           connectedPlayersCount: count,
-          connectedSlots
+          connectedSlots,
+          dashboardCount: dashCount,
+          dashboardConnected: dashCount > 0
         }));
       } catch (err) {
         console.error("Gagal mengirim pesan ke client:", err.message);
@@ -159,6 +168,7 @@ wss.on("connection", (ws) => {
         room.clients.add(ws);
         const count = recomputeConnectedSlots(room);
         const connectedSlots = Array.from(room.connectedSlots).sort((a, b) => a - b);
+        const dashCount = room.dashboardCount || 0;
 
         if (room.lastState && ws.readyState === 1) {
           ws.send(JSON.stringify({
@@ -166,7 +176,9 @@ wss.on("connection", (ws) => {
             roomCode: code,
             state: room.lastState,
             connectedPlayersCount: count,
-            connectedSlots
+            connectedSlots,
+            dashboardCount: dashCount,
+            dashboardConnected: dashCount > 0
           }));
         }
 
