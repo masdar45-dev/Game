@@ -257,6 +257,7 @@
       handlePadGameAction: () => ({ changed: false }),
       renderBoardToGrid: () => {}
     };
+
     const urlParams = new URLSearchParams(window.location.search);
     let roomCode = (urlParams.get("room") || "NUSA88").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10) || "NUSA88";
     let selectedTileId = 1;
@@ -497,6 +498,204 @@
         };
         ws.onmessage = (ev) => {
           try {
+            const msg = JSON.parse(ev.data);
+            if (msg.roomCode !== roomCode) return;
+            syncConnectedSlotsFromServer(msg);
+            lastWsDebug = msg.event || "MSG";
+
+            if (msg.event === "JOIN_ROOM" && msg.role === "pad") {
+              updateFlowBadges();
+              syncStateOut();
+              if (typeof msg.slotIndex === "number") {
+                showToast(`HP ${msg.slotIndex + 1} terhubung ke Dashboard!`, "success");
+              }
+            } else if (msg.event === "GAME_ACTION" && msg.action) {
+              if (typeof msg.action.slotIndex === "number") {
+                connectedPadSlots.add(msg.action.slotIndex);
+              }
+              if (msg.action.type === "START_GAME") {
+                startGameFromPad(msg.action);
+                return;
+              }
+              const res = Game.handlePadGameAction(gameState, msg.action, {
+                onRender: () => renderAll(),
+                onSync: (toastObj) => syncStateOut(toastObj),
+                onToast: (m, t) => showToast(m, t)
+              });
+              if (typeof res.selectedTileId === "number") {
+                selectedTileId = res.selectedTileId;
+              }
+              if (res.changed) {
+                renderAll();
+                syncStateOut(res.toast || null);
+                if (res.toast) showToast(res.toast.message, res.toast.type || "info");
+              }
+            } else if (msg.event === "STATE_SYNC" && msg.state) {
+              gameState = msg.state;
+              renderAll();
+            } else {
+              updateFlowBadges();
+            }
+          } catch (e) {
+            lastWsDebug = "PARSE_ERR";
+            renderDiagBadge("ERR");
+            console.error(e);
+          }
+        };
+        ws.onclose = (ev) => {
+          isDashboardActive = false;
+          lastWsDebug = `CLOSE:${ev.code || 0}`;
+          badge.textContent = "Terputus Railway";
+          badge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30";
+          updateFlowBadges();
+          reconnectTimer = setTimeout(connectWs, 2000);
+        };
+        ws.onerror = () => {
+          isDashboardActive = false;
+          lastWsDebug = "WS_ERR";
+          badge.textContent = "Error Railway";
+          badge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30";
+          updateFlowBadges();
+        };
+      } catch (e) {
+        isDashboardActive = false;
+        lastWsDebug = "CATCH_ERR";
+        updateFlowBadges();
+        reconnectTimer = setTimeout(connectWs, 2500);
+      }
+    }
+
+    function handleRoomChange(val) {
+      roomCode = (val || "NUSA88").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10) || "NUSA88";
+      document.getElementById("room-code-input").value = roomCode;
+      connectedPadSlots.clear();
+      serverDashboardCount = 0;
+      gameState = Game.createGameState(4, Game.PLAYER_COLORS.map((p) => p.name), roomCode, false);
+      renderAll();
+      connectWs();
+    }
+
+    function renderCenterPanels(centerEl) {
+      if (!centerEl) return;
+
+      const playersHtml = gameState.players.map((p, idx) => {
+        const isTurn = gameState.started && idx === gameState.currentPlayerIndex && !p.bankrupt;
+        const padOnline = connectedPadSlots.has(idx);
+        const owned = Object.values(gameState.ownership).filter((o) => o.ownerId === p.id).length;
+        return `
+          <div class="p-1.5 rounded-lg border ${p.bankrupt ? "bg-slate-900/40 border-slate-700 opacity-50" : isTurn ? "bg-amber-50 border-amber-500 ring-1 ring-amber-400" : "bg-white/90 border-slate-200"}">
+            <div class="flex items-center justify-between gap-1">
+              <div class="flex items-center gap-1 min-w-0">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0 border border-slate-900/30" style="background:${p.colorHex}"></span>
+                <span class="text-[10px] font-extrabold text-slate-900 truncate">${p.name}</span>
+              </div>
+              <span class="text-[8px] font-bold px-1.5 py-0.5 rounded-full ${isTurn ? "bg-amber-400 text-slate-950" : padOnline ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-600"}">
+                ${p.bankrupt ? "OUT" : isTurn ? "GILIRAN" : padOnline ? "HP ON" : p.badge}
+              </span>
+            </div>
+            <div class="mt-0.5 flex items-center justify-between text-[9px]">
+              <span class="font-extrabold text-emerald-700">${Game.formatRupiah(p.money)}</span>
+              <span class="text-slate-500">${owned} aset • P${(p.lapsCompleted || 0) + 1}</span>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      const tile = Game.TILES[selectedTileId] || Game.TILES[0];
+      const prop = gameState.ownership[tile.id];
+      const owner = prop ? gameState.players[prop.ownerId] : null;
+      const buyback = prop ? Game.getAssetBankBuybackValue(tile, prop) : 0;
+
+      const cur = gameState.players[gameState.currentPlayerIndex];
+      const [d1, d2] = gameState.dice;
+      const anim = gameState.isRolling ? "dice-anim" : "";
+
+      const padLinksHtml = [0, 1, 2, 3].map((i) => {
+        const online = connectedPadSlots.has(i);
+        return `<a href="pad.html?room=${encodeURIComponent(roomCode)}&slot=${i}" target="_blank" class="px-1.5 py-1 rounded border text-[9px] font-bold flex items-center justify-between ${online ? "bg-emerald-50 border-emerald-400 text-emerald-800" : "bg-white/80 border-slate-200 text-slate-700"}"><span>HP ${i + 1}</span><span>${online ? "●" : "↗"}</span></a>`;
+      }).join("");
+
+      const logsHtml = (gameState.logs || []).slice(0, 10).map((item) =>
+        `<div class="px-1.5 py-1 rounded bg-white/80 border border-slate-200/80 text-[9px] text-slate-800 leading-snug"><span class="font-mono text-slate-400 mr-1">${item.time}</span>${item.text}</div>`
+      ).join("");
+
+      centerEl.innerHTML = `
+        <div class="flex flex-col min-h-0 bg-white/75 border border-amber-900/20 rounded-xl p-2 overflow-hidden">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[10px] font-black uppercase tracking-wider text-amber-950">Pemain & Slot</span>
+            <span class="text-[9px] font-bold text-emerald-800">${connectedPadSlots.size}/4 HP</span>
+          </div>
+          <div class="space-y-1 overflow-y-auto pr-0.5 flex-1">${playersHtml}</div>
+          <div class="mt-1.5 pt-1.5 border-t border-slate-300/70">
+            <div class="text-[9px] font-bold text-slate-600 mb-1">Koneksi Pad HP (${roomCode})</div>
+            <div class="grid grid-cols-2 gap-1">${padLinksHtml}</div>
+          </div>
+        </div>
+
+        <div class="flex flex-col items-center justify-between bg-white/80 border border-amber-900/20 rounded-xl p-2 text-center overflow-hidden">
+          <div class="w-full flex items-center justify-between text-[9px] font-extrabold text-slate-700">
+            <span>RONDE #${gameState.turnNumber}</span>
+            <span class="px-1.5 py-0.5 rounded-full bg-slate-900 text-amber-300 truncate max-w-[125px]">
+              ${gameState.started ? (cur ? cur.name : "-") : "STANDBY"}
+            </span>
+          </div>
+
+          <div class="my-auto flex flex-col items-center justify-center">
+            <div class="text-[10px] font-black uppercase tracking-widest text-amber-900 mb-1.5">🇮🇩 Nusantara</div>
+            <div class="flex items-center gap-2">
+              <div class="w-11 h-11 rounded-xl bg-white border-2 border-slate-900 shadow flex items-center justify-center text-2xl font-black text-slate-900 ${anim}">${d1}</div>
+              <div class="w-11 h-11 rounded-xl bg-white border-2 border-slate-900 shadow flex items-center justify-center text-2xl font-black text-slate-900 ${anim}">${d2}</div>
+            </div>
+            <p class="mt-2 text-[10px] font-semibold text-slate-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 line-clamp-3">
+              ${gameState.lastCardMessage}
+            </p>
+          </div>
+
+          <div class="text-[9px] font-semibold text-slate-500">
+            START +200k • Jual Aset 80%
+          </div>
+        </div>
+
+        <div class="flex flex-col min-h-0 gap-1.5 overflow-hidden">
+          <div class="bg-white/80 border border-amber-900/20 rounded-xl p-2 shrink-0">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-[9px] font-black uppercase text-amber-900 truncate">${tile.badgeIcon || "🏛️"} ${tile.group}</span>
+              <span class="text-[8px] font-bold text-slate-500">${tile.motif || ""}</span>
+            </div>
+            <div class="text-xs font-black text-slate-900 truncate mt-0.5">${tile.name}</div>
+            <div class="mt-1 space-y-0.5 text-[9px] text-slate-700">
+              ${tile.price > 0 ? `<div class="flex justify-between"><span>Harga:</span><strong class="text-slate-900">${Game.formatRupiah(tile.price)}</strong></div>` : ""}
+              ${(tile.type === "property" || tile.type === "station") ? `<div class="flex justify-between"><span>Sewa:</span><strong class="text-emerald-700">${Game.formatRupiah(prop ? Game.getTileRent(tile, prop) : tile.rent)}</strong></div>` : ""}
+              <div class="flex justify-between"><span>Bangunan:</span><strong class="text-amber-800">${Game.formatBuildingLabel(prop)}</strong></div>
+              <div class="flex justify-between"><span>Pemilik:</span><strong style="color:${owner ? owner.colorHex : "#64748b"}">${owner ? owner.name : "Kosong"}</strong></div>
+              ${prop ? `<div class="flex justify-between"><span>Jual Bank:</span><strong class="text-blue-700">${Game.formatRupiah(buyback)}</strong></div>` : ""}
+            </div>
+          </div>
+
+          <div class="flex-1 min-h-0 bg-white/75 border border-amber-900/20 rounded-xl p-2 flex flex-col overflow-hidden">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-[9px] font-black uppercase text-slate-800">Log Aktivitas</span>
+              <span class="text-[8px] font-bold text-emerald-700">● Live</span>
+            </div>
+            <div class="flex-1 overflow-y-auto space-y-1 pr-0.5">${logsHtml}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAll() {
+      document.getElementById("room-code-input").value = roomCode;
+      Game.renderBoardToGrid(document.getElementById("board-grid"), gameState, selectedTileId, (tileId) => {
+        selectedTileId = tileId;
+        renderAll();
+      });
+      renderCenterPanels(document.querySelector("#board-grid .board-center"));
+      updateFlowBadges();
+      renderTileStatePopup();
+    }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      try {
         renderAll();
       } catch (e) {
         lastWsDebug = "RENDER_ERR";
