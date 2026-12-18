@@ -322,7 +322,121 @@
     }
 
     function updateFlowBadges() {
-// ... existing code ... -->
+      const padCount = connectedPadSlots.size;
+      const phaseBadge = document.getElementById("game-phase-badge");
+      const overlayEl = document.getElementById("standby-overlay");
+      const statusText = document.getElementById("standby-status-text");
+      const pillsWrap = document.getElementById("standby-pad-pills");
+
+      if (phaseBadge) {
+        if (gameState.started) {
+          phaseBadge.textContent = "Tahap 4: Game Aktif (game.js)";
+          phaseBadge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30";
+        } else if (padCount >= 2) {
+          phaseBadge.textContent = `Tahap 2/3: ${padCount} Pad Terhubung • Menunggu Mulai`;
+          phaseBadge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30";
+        } else {
+          phaseBadge.textContent = isDashboardActive ? "Tahap 1: Dashboard Aktif • Menunggu Pad" : "Menghubungkan Dashboard...";
+          phaseBadge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30";
+        }
+      }
+
+      if (overlayEl) {
+        if (gameState.started) {
+          overlayEl.classList.add("hidden");
+        } else {
+          overlayEl.classList.remove("hidden");
+          if (!isDashboardActive) {
+            statusText.textContent = "Menghubungkan Dashboard ke server Railway...";
+          } else if (padCount < 2) {
+            statusText.textContent = `Dashboard aktif. Hubungkan minimal 2 hingga 4 Pad HP ke room ${roomCode} (saat ini ${padCount} HP terhubung).`;
+          } else {
+            statusText.textContent = `Dashboard aktif & ${padCount} Pad HP terhubung! Silakan tekan tombol MULAI GAME di Pad HP untuk membuka game.`;
+          }
+        }
+      }
+
+      if (pillsWrap) {
+        pillsWrap.innerHTML = "";
+        for (let i = 0; i < 4; i++) {
+          const active = connectedPadSlots.has(i);
+          const span = document.createElement("span");
+          span.className = `px-3 py-1 rounded-full border ${
+            active
+              ? "bg-emerald-500/20 border-emerald-400/50 text-emerald-200"
+              : "bg-slate-900 border-slate-700 text-slate-400"
+          }`;
+          span.textContent = `HP ${i + 1}: ${active ? "Terhubung ✓" : "Menunggu"}`;
+          pillsWrap.appendChild(span);
+        }
+      }
+    }
+
+    function startGameFromPad(action) {
+      const padCount = Math.max(connectedPadSlots.size, Number(action && action.playerCount) || 0);
+      if (!isDashboardActive) {
+        showToast("Dashboard belum aktif sepenuhnya.", "warn");
+        return;
+      }
+      if (padCount < 2 || padCount > 4) {
+        showToast(`Minimal 2 pemain hingga 4 pemain harus terhubung (saat ini ${connectedPadSlots.size}).`, "warn");
+        return;
+      }
+
+      const requestedCount = Math.max(2, Math.min(4, Number(action.playerCount) || padCount));
+      const finalCount = connectedPadSlots.size >= 2 ? Math.min(connectedPadSlots.size, requestedCount) : requestedCount;
+      const names = [];
+      for (let i = 0; i < finalCount; i++) {
+        names.push(Game.PLAYER_COLORS[i].name);
+      }
+
+      gameState = Game.createGameState(finalCount, names, roomCode, true);
+      selectedTileId = 0;
+      lastShownPopupId = null;
+      renderAll();
+      syncStateOut({ message: `Pad memulai game (${finalCount} pemain)!`, type: "success" });
+      showToast(`Game dimulai dengan ${finalCount} pemain!`, "success");
+    }
+
+    function resetLobby() {
+      const padCount = connectedPadSlots.size;
+      gameState = Game.createGameState(Math.max(2, padCount || 4), Game.PLAYER_COLORS.map((p) => p.name), roomCode, false);
+      selectedTileId = 0;
+      lastShownPopupId = null;
+      renderAll();
+      syncStateOut({ message: "Lobby direset. Menunggu Pad menekan Mulai Game.", type: "info" });
+    }
+
+    function connectWs() {
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      if (ws) {
+        try {
+          ws.onclose = null;
+          ws.close();
+        } catch (e) {}
+      }
+
+      isDashboardActive = false;
+      updateFlowBadges();
+
+      const badge = document.getElementById("relay-badge");
+      badge.textContent = "Menghubungkan Railway...";
+      badge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30";
+
+      const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+      try {
+        ws = new WebSocket(`${proto}//${window.location.host}`);
+        ws.onopen = () => {
+          isDashboardActive = true;
+          badge.textContent = "Dashboard Aktif";
+          badge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30";
+          updateFlowBadges();
+          ws.send(JSON.stringify({ event: "JOIN_ROOM", roomCode, role: "dashboard" }));
+          syncStateOut();
+        };
         ws.onmessage = (ev) => {
           try {
             const msg = JSON.parse(ev.data);
@@ -336,7 +450,28 @@
               syncStateOut();
               showToast(`HP ${msg.slotIndex + 1} terhubung ke Dashboard!`, "success");
             } else if (msg.event === "GAME_ACTION" && msg.action) {
-// ... existing code ... -->
+              if (typeof msg.action.slotIndex === "number") {
+                connectedPadSlots.add(msg.action.slotIndex);
+              }
+              if (msg.action.type === "START_GAME") {
+                startGameFromPad(msg.action);
+                return;
+              }
+              const res = Game.handlePadGameAction(gameState, msg.action, {
+                onRender: () => renderAll(),
+                onSync: (toastObj) => syncStateOut(toastObj),
+                onToast: (m, t) => showToast(m, t)
+              });
+              if (typeof res.selectedTileId === "number") {
+                selectedTileId = res.selectedTileId;
+              }
+              if (res.changed) {
+                renderAll();
+                syncStateOut(res.toast || null);
+                if (res.toast) showToast(res.toast.message, res.toast.type || "info");
+              } else if (res.toast) {
+                showToast(res.toast.message, res.toast.type || "warn");
+              }
             } else if (msg.event === "STATE_SYNC" && msg.state) {
               gameState = msg.state;
               renderAll();
