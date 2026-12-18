@@ -63,6 +63,85 @@
     .pad-board-grid .token-hop {
       animation: padTokenHop 0.5s ease-in-out infinite;
     }
+
+    /* Perkecil teks & badge papan mini di Pad HP agar tidak melewati kotak petak */
+    .pad-board-grid .tile-cell {
+      border-width: 1px;
+    }
+    .pad-board-grid .tile-cell > div:nth-child(1) {
+      height: 7px !important;
+    }
+    .pad-board-grid .tile-cell > div:nth-child(1) span {
+      font-size: 5px !important;
+    }
+    .pad-board-grid .tile-cell > div:nth-child(2) {
+      padding: 0 1px !important;
+      line-height: 1 !important;
+    }
+    .pad-board-grid .tile-cell > div:nth-child(2) span:first-child {
+      font-size: 6px !important;
+      margin-bottom: 0 !important;
+    }
+    .pad-board-grid .tile-cell > div:nth-child(2) span:nth-child(2) {
+      font-size: 5.5px !important;
+      line-height: 1.05 !important;
+      -webkit-line-clamp: 1 !important;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .pad-board-grid .tile-cell > div:nth-child(2) span:nth-child(3) {
+      font-size: 5px !important;
+      margin-top: 0 !important;
+    }
+    .pad-board-grid .tile-cell > div:nth-child(3) {
+      height: 6px !important;
+    }
+    .pad-board-grid .tile-cell .owner-badge {
+      position: absolute;
+      top: 7px;
+      right: 1px;
+      z-index: 15;
+      font-size: 5.5px;
+      font-weight: 900;
+      line-height: 1;
+      padding: 1px 2px;
+      border-radius: 3px;
+      color: #ffffff;
+      border: 0.5px solid rgba(255, 255, 255, 0.85);
+      pointer-events: none;
+    }
+    .pad-board-grid .board-center {
+      padding: 0.25rem !important;
+    }
+    .pad-board-grid .board-center > div:first-child {
+      font-size: 7px !important;
+      gap: 2px;
+    }
+    .pad-board-grid .board-center > div:first-child span {
+      font-size: 6.5px !important;
+      padding: 1px 4px !important;
+    }
+    .pad-board-grid .board-center > div:nth-child(2) > div:first-child {
+      font-size: 8px !important;
+      margin-bottom: 2px !important;
+    }
+    .pad-board-grid .board-center > div:nth-child(2) > div:nth-child(2) > div {
+      width: 24px !important;
+      height: 24px !important;
+      font-size: 12px !important;
+      border-radius: 6px !important;
+    }
+    .pad-board-grid .board-center p {
+      font-size: 6.5px !important;
+      line-height: 1.15 !important;
+      padding: 2px 4px !important;
+      margin-top: 4px !important;
+    }
+    .pad-board-grid .board-center > div:last-child {
+      font-size: 6px !important;
+      line-height: 1.1 !important;
+    }
   </style>
 </head>
 <body class="min-h-dvh w-full flex flex-col bg-slate-950 text-slate-100 select-none">
@@ -671,6 +750,7 @@
         try {
           const boardState = gameState || Game.createGameState(4, DEFAULT_SLOTS.map((c) => c.name), roomCode, false);
           Game.renderBoardToGrid(boardGridEl, boardState, player.position, null);
+          decoratePadBoardOwnership(boardGridEl, boardState);
         } catch (err) {}
       }
 
@@ -744,6 +824,35 @@
       renderPttUi();
       if (urlParams.get("autoconnect") === "1") connectRelay();
     });
+
+    function decoratePadBoardOwnership(gridEl, state) {
+      if (!gridEl || !state || !Array.isArray(Game.TILES)) return;
+      const cells = gridEl.querySelectorAll(".tile-cell");
+      cells.forEach((cell, idx) => {
+        const tile = Game.TILES[idx];
+        if (!tile) return;
+        const prop = state.ownership && state.ownership[tile.id];
+        if (!prop) return;
+        const owner = state.players && state.players[prop.ownerId];
+        if (!owner) return;
+
+        cell.style.borderColor = owner.colorHex;
+        cell.style.boxShadow = `inset 0 0 0 1.5px ${owner.colorHex}`;
+        cell.style.background = `linear-gradient(180deg, ${owner.colorHex}26 0%, #ffffff 65%)`;
+
+        const foot = cell.querySelector("div:nth-child(3)");
+        if (foot) {
+          foot.style.backgroundColor = owner.colorHex;
+          foot.style.height = "6px";
+        }
+
+        const badge = document.createElement("span");
+        badge.className = "owner-badge";
+        badge.style.backgroundColor = owner.colorHex;
+        badge.textContent = `P${Number(prop.ownerId) + 1}`;
+        cell.appendChild(badge);
+      });
+    }
   </script>
 </body>
 </html>
