@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -137,6 +136,9 @@
             <span id="game-phase-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
               Tahap 1: Dashboard Aktif
             </span>
+            <span id="diag-status-badge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-900 text-cyan-300 border border-cyan-700/50">
+              WS: - | Dash: 0 | Pad: 0
+            </span>
           </div>
         </div>
       </div>
@@ -226,6 +228,8 @@
     let reconnectTimer = null;
     let isDashboardActive = false;
     let connectedPadSlots = new Set();
+    let serverDashboardCount = 0;
+    let lastWsDebug = "init";
     let lastShownPopupId = null;
     let popupAutoHideTimer = null;
 
@@ -312,6 +316,9 @@
     }
 
     function syncConnectedSlotsFromServer(msg) {
+      if (typeof msg.dashboardCount === "number") {
+        serverDashboardCount = msg.dashboardCount;
+      }
       if (Array.isArray(msg.connectedSlots)) {
         connectedPadSlots = new Set(
           msg.connectedSlots.map((s) => Number(s)).filter((s) => Number.isInteger(s) && s >= 0 && s <= 3)
@@ -321,23 +328,20 @@
       }
     }
 
+    function renderDiagBadge(wsStateLabel) {
+      const diagEl = document.getElementById("diag-status-badge");
+      if (!diagEl) return;
+      const dashCount = Math.max(serverDashboardCount, isDashboardActive ? 1 : 0);
+      diagEl.textContent = `WS: ${wsStateLabel} | Dash: ${dashCount} | Pad: ${connectedPadSlots.size} | ${lastWsDebug}`;
+    }
+
     function updateFlowBadges() {
       const padCount = connectedPadSlots.size;
       const phaseBadge = document.getElementById("game-phase-badge");
       const overlayEl = document.getElementById("standby-overlay");
       const statusText = document.getElementById("standby-status-text");
       const pillsWrap = document.getElementById("standby-pad-pills");
-
-      if (phaseBadge) {
-        if (gameState.started) {
-          phaseBadge.textContent = "Tahap 4: Game Aktif (game.js)";
-          phaseBadge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30";
-        } else if (padCount >= 2) {
-          phaseBadge.textContent = `Tahap 2/3: ${padCount} Pad Terhubung • Menunggu Mulai`;
-          phaseBadge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30";
-        } else {
-          phaseBadge.textContent = isDashboardActive ? "Tahap 1: Dashboard Aktif • Menunggu Pad" : "Menghubungkan Dashboard...";
-          phaseBadge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30";
+      renderDiagBadge(isDashboardActive ? "OPEN" : "WAIT");
         }
       }
 
@@ -428,11 +432,14 @@
 
       const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
       const targetUrl = `${proto}//${window.location.host}`;
+      lastWsDebug = `url=${window.location.host}`;
+      renderDiagBadge("CONNECTING");
 
       try {
         ws = new WebSocket(targetUrl);
         ws.onopen = () => {
           isDashboardActive = true;
+          lastWsDebug = "JOIN_SENT";
           badge.textContent = "Dashboard Aktif";
           badge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30";
           updateFlowBadges();
@@ -444,6 +451,8 @@
             const msg = JSON.parse(ev.data);
             if (msg.roomCode && msg.roomCode !== roomCode) return;
             syncConnectedSlotsFromServer(msg);
+            lastWsDebug = `RX:${msg.event}`;
+            updateFlowBadges();
 
             if (msg.event === "JOIN_ROOM" && msg.role === "pad" && typeof msg.slotIndex === "number") {
               connectedPadSlots.add(msg.slotIndex);
@@ -479,11 +488,14 @@
               renderAll();
             }
           } catch (e) {
+            lastWsDebug = "PARSE_ERR";
+            renderDiagBadge("ERR");
             console.error(e);
           }
         };
-        ws.onclose = () => {
+        ws.onclose = (ev) => {
           isDashboardActive = false;
+          lastWsDebug = `CLOSE:${ev.code || 0}`;
           badge.textContent = "Terputus";
           badge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30";
           updateFlowBadges();
@@ -491,12 +503,14 @@
         };
         ws.onerror = () => {
           isDashboardActive = false;
+          lastWsDebug = "WS_ERR";
           badge.textContent = "Error";
           badge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30";
           updateFlowBadges();
         };
       } catch (e) {
         isDashboardActive = false;
+        lastWsDebug = "CATCH_ERR";
         updateFlowBadges();
         reconnectTimer = setTimeout(connectWs, 2500);
       }
