@@ -1,3 +1,4 @@
+
 // ============================================================================
 // Monopoli Nusantara — Railway WebSocket Relay & Static File Server (server.js)
 // ============================================================================
@@ -19,7 +20,6 @@ const MIME_TYPES = {
   ".ico": "image/x-icon"
 };
 
-// roomCode -> { clients: Set<WebSocket>, connectedSlots: Set<number>, lastState: object | null }
 const rooms = new Map();
 
 function createLobbyState(roomCode) {
@@ -38,7 +38,10 @@ function createLobbyState(roomCode) {
     money: 1500000,
     position: 0,
     inJailTurns: 0,
-    bankrupt: false
+    bankrupt: false,
+    lapsCompleted: 0,
+    boughtInLap: -1,
+    builtInLap: -1
   }));
 
   return {
@@ -83,13 +86,15 @@ function broadcastToRoom(roomCode, dataObj, excludeSocket = null) {
   const entry = rooms.get(roomCode);
   if (!entry) return;
   const count = recomputeConnectedSlots(entry);
+  const connectedSlots = Array.from(entry.connectedSlots).sort((a, b) => a - b);
 
   for (const client of entry.clients) {
     if (client !== excludeSocket && client.readyState === 1) {
       try {
         client.send(JSON.stringify({
           ...dataObj,
-          connectedPlayersCount: count
+          connectedPlayersCount: count,
+          connectedSlots
         }));
       } catch (err) {
         console.error("Gagal mengirim pesan ke client:", err.message);
@@ -153,13 +158,15 @@ wss.on("connection", (ws) => {
         ws.meta.slotIndex = typeof payload.slotIndex === "number" ? payload.slotIndex : null;
         room.clients.add(ws);
         const count = recomputeConnectedSlots(room);
+        const connectedSlots = Array.from(room.connectedSlots).sort((a, b) => a - b);
 
         if (room.lastState && ws.readyState === 1) {
           ws.send(JSON.stringify({
             event: "STATE_SYNC",
             roomCode: code,
             state: room.lastState,
-            connectedPlayersCount: count
+            connectedPlayersCount: count,
+            connectedSlots
           }));
         }
 
