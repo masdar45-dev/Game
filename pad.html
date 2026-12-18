@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -102,7 +103,7 @@
       </p>
       <div class="flex items-center gap-2">
         <label for="player-count-select" class="text-xs font-semibold text-slate-300 shrink-0">Jumlah Pemain:</label>
-        <select id="player-count-select" class="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white focus:outline-none focus:border-emerald-400">
+        <select id="player-count-select" class="flex-1 min-w-0 px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white focus:outline-none focus:border-emerald-400">
           <option value="2">2 Pemain</option>
           <option value="3">3 Pemain</option>
           <option value="4" selected>4 Pemain</option>
@@ -112,7 +113,7 @@
           type="button"
           onclick="handleStartGame()"
           disabled
-          class="px-5 py-2.5 rounded-xl text-xs font-black bg-amber-400 hover:bg-amber-300 disabled:opacity-35 disabled:cursor-not-allowed text-slate-950 shadow-lg active:scale-95 transition shrink-0"
+          class="px-4 py-2.5 rounded-xl text-xs font-black bg-amber-400 hover:bg-amber-300 disabled:opacity-35 disabled:cursor-not-allowed text-slate-950 shadow-lg active:scale-95 transition shrink-0"
         >
           ▶ MULAI GAME
         </button>
@@ -146,21 +147,21 @@
     </section>
 
     <!-- Step 5: Contextual Tile Action -->
-    <section id="context-box" class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 min-h-[72px] flex items-center justify-between gap-3"></section>
-
-    <!-- Step 6: Owned Properties & Build House / Hotel / Sell Asset -->
-    <section class="bg-slate-900/80 border border-slate-800 rounded-2xl p-3.5 flex-1 flex flex-col min-h-[150px]">
-      <div class="flex items-center justify-between mb-2">
-        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">Properti, Bangun & Jual (80%)</h2>
-        <span class="text-[11px] text-slate-400">Rumah 100k • Hotel 200k</span>
-      </div>
-      <div id="owned-properties-list" class="flex-1 overflow-y-auto space-y-2 pr-1"></div>
-    </section>
-
-  </main>
-
-  <script>
-    const Game = window.MonopolyGame;
+    const Game = window.MonopolyGame || {
+      TILES: [{ id: 0, name: "START", type: "start" }],
+      PLAYER_COLORS: [
+        { name: "HP 1 (Merah)", hex: "#f43f5e", badge: "HP 1" },
+        { name: "HP 2 (Biru)", hex: "#0ea5e9", badge: "HP 2" },
+        { name: "HP 3 (Emas)", hex: "#f59e0b", badge: "HP 3" },
+        { name: "HP 4 (Hijau)", hex: "#10b981", badge: "HP 4" }
+      ],
+      HOUSE_COST: 100000,
+      HOTEL_COST: 200000,
+      formatRupiah: (n) => "Rp " + Number(n || 0).toLocaleString("id-ID"),
+      getTileRent: (t) => t.rent || 0,
+      getAssetBankBuybackValue: (t) => Math.round((t.price || 0) * 0.8),
+      formatBuildingLabel: (p) => (p && p.hotel ? "1 Hotel (Max)" : `${(p && p.houses) || 0} / 4 Rumah`)
+    };
     const urlParams = new URLSearchParams(window.location.search);
     let roomCode = (urlParams.get("room") || "NUSA88").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10) || "NUSA88";
     let selectedSlot = Math.max(0, Math.min(3, Number(urlParams.get("slot") || 0)));
@@ -234,6 +235,9 @@
             const msg = JSON.parse(event.data);
             if (msg.roomCode !== roomCode) return;
             if (typeof msg.connectedPlayersCount === "number") connectedPlayersCount = msg.connectedPlayersCount;
+            if (Array.isArray(msg.connectedSlots) && msg.connectedSlots.length > connectedPlayersCount) {
+              connectedPlayersCount = msg.connectedSlots.length;
+            }
             if (msg.state) gameState = msg.state;
             renderPad();
             if (msg.toast) showToast(msg.toast.message, msg.toast.type || "info");
