@@ -1,3 +1,4 @@
+
 // ============================================================================
 // Monopoli Nusantara — Core Game Engine (game.js)
 // ============================================================================
@@ -9,46 +10,46 @@
   "use strict";
 
   const TILES = [
-    { id: 0, name: "START", type: "start", group: "START", color: "#10b981", price: 0, rent: 0, desc: "Titik awal perjalanan. Melewati Start mendapat bonus Rp 200.000." },
-    { id: 1, name: "Yogyakarta", type: "property", group: "Jawa", color: "#a855f7", price: 140000, rent: 45000 },
-    { id: 2, name: "Bandung", type: "property", group: "Jawa", color: "#a855f7", price: 160000, rent: 55000 },
-    { id: 3, name: "Dana Umum", type: "chance", group: "EVENT", color: "#38bdf8", price: 0, rent: 0, desc: "Ambil kartu Dana Umum absurd khas Indonesia!" },
-    { id: 4, name: "Surabaya", type: "property", group: "Jawa", color: "#a855f7", price: 180000, rent: 65000 },
-    { id: 5, name: "Stasiun Gambir", type: "station", group: "TRANSPORT", color: "#334155", price: 220000, rent: 85000 },
-    { id: 6, name: "Medan", type: "property", group: "Sumatera", color: "#ec4899", price: 200000, rent: 75000 },
-    { id: 7, name: "Palembang", type: "property", group: "Sumatera", color: "#ec4899", price: 200000, rent: 75000 },
-    { id: 8, name: "PENJARA / KUNJUNGAN", type: "jail", group: "JAIL", color: "#64748b", price: 0, rent: 0, desc: "Petak kunjungan santai atau masa tahanan 1 giliran." },
-    { id: 9, name: "Padang", type: "property", group: "Sumatera", color: "#ec4899", price: 220000, rent: 85000 },
-    { id: 10, name: "Batam", type: "property", group: "Sumatera", color: "#ec4899", price: 240000, rent: 95000 },
-    { id: 11, name: "Pajak Kota", type: "tax", group: "TAX", color: "#ef4444", price: 0, rent: 100000, desc: "Bayar pajak daerah sebesar Rp 100.000 ke kas." },
-    { id: 12, name: "Makassar", type: "property", group: "Sulawesi", color: "#f97316", price: 260000, rent: 105000 },
-    { id: 13, name: "Pelabuhan Bitung", type: "station", group: "TRANSPORT", color: "#334155", price: 240000, rent: 95000 },
-    { id: 14, name: "Manado", type: "property", group: "Sulawesi", color: "#f97316", price: 280000, rent: 115000 },
-    { id: 15, name: "PARKIR BEBAS", type: "freeparking", group: "FREE", color: "#14b8a6", price: 0, rent: 0, desc: "Zona istirahat aman. Tidak ada tagihan di petak ini." },
-    { id: 16, name: "Balikpapan", type: "property", group: "Kalimantan", color: "#eab308", price: 300000, rent: 125000 },
-    { id: 17, name: "Kesempatan", type: "chance", group: "EVENT", color: "#38bdf8", price: 0, rent: 0, desc: "Kartu Kesempatan absurd: plot twist warga lokal!" },
-    { id: 18, name: "Pontianak", type: "property", group: "Kalimantan", color: "#eab308", price: 300000, rent: 125000 },
-    { id: 19, name: "Banjarmasin", type: "property", group: "Kalimantan", color: "#eab308", price: 320000, rent: 135000 },
-    { id: 20, name: "Bandara Ngurah Rai", type: "station", group: "TRANSPORT", color: "#334155", price: 280000, rent: 110000 },
-    { id: 21, name: "Ubud", type: "property", group: "Bali & Nusa", color: "#22c55e", price: 350000, rent: 150000 },
-    { id: 22, name: "MASUK PENJARA", type: "gotojail", group: "GOTOJAIL", color: "#dc2626", price: 0, rent: 0, desc: "Langsung menuju Penjara dan lewati giliran berikutnya!" },
-    { id: 23, name: "Seminyak", type: "property", group: "Bali & Nusa", color: "#22c55e", price: 370000, rent: 160000 },
-    { id: 24, name: "Lombok", type: "property", group: "Bali & Nusa", color: "#22c55e", price: 390000, rent: 170000 },
-    { id: 25, name: "Pajak Mewah", type: "tax", group: "TAX", color: "#ef4444", price: 0, rent: 150000, desc: "Bayar pajak properti mewah sebesar Rp 150.000." },
-    { id: 26, name: "Labuan Bajo", type: "property", group: "Papua & Timur", color: "#3b82f6", price: 420000, rent: 185000 },
-    { id: 27, name: "Raja Ampat", type: "property", group: "Papua & Timur", color: "#3b82f6", price: 460000, rent: 210000 },
-    { id: 28, name: "Jayapura", type: "property", group: "Papua & Timur", color: "#3b82f6", price: 440000, rent: 195000 },
-    { id: 29, name: "Dana Umum", type: "chance", group: "EVENT", color: "#38bdf8", price: 0, rent: 0, desc: "Ambil kartu Dana Umum absurd khas Indonesia!" },
-    { id: 30, name: "Sorong", type: "property", group: "Papua & Timur", color: "#3b82f6", price: 480000, rent: 225000 },
-    { id: 31, name: "Pelabuhan Merak", type: "station", group: "TRANSPORT", color: "#334155", price: 260000, rent: 105000 },
-    { id: 32, name: "Bogor", type: "property", group: "Jawa", color: "#a855f7", price: 170000, rent: 60000 },
-    { id: 33, name: "Semarang", type: "property", group: "Jawa", color: "#a855f7", price: 190000, rent: 70000 },
-    { id: 34, name: "Kesempatan", type: "chance", group: "EVENT", color: "#38bdf8", price: 0, rent: 0, desc: "Kartu Kesempatan absurd: plot twist warga lokal!" },
-    { id: 35, name: "Solo", type: "property", group: "Jawa", color: "#a855f7", price: 175000, rent: 62000 },
-    { id: 36, name: "Pajak Daerah", type: "tax", group: "TAX", color: "#ef4444", price: 0, rent: 120000, desc: "Bayar pajak daerah sebesar Rp 120.000 ke kas." },
-    { id: 37, name: "Malang", type: "property", group: "Jawa", color: "#a855f7", price: 185000, rent: 68000 },
-    { id: 38, name: "Bandara Juanda", type: "station", group: "TRANSPORT", color: "#334155", price: 270000, rent: 110000 },
-    { id: 39, name: "Denpasar", type: "property", group: "Bali & Nusa", color: "#22c55e", price: 410000, rent: 180000 }
+    { id: 0, name: "START", badgeIcon: "🚩", motif: "Parang", type: "start", group: "START", color: "#10b981", price: 0, rent: 0, desc: "Titik awal perjalanan. Melewati Start mendapat bonus Rp 200.000." },
+    { id: 1, name: "Yogyakarta", badgeIcon: "🏛️", motif: "Kawung", type: "property", group: "Jawa", color: "#a855f7", price: 140000, rent: 45000 },
+    { id: 2, name: "Bandung", badgeIcon: "🌋", motif: "Mega Mendung", type: "property", group: "Jawa", color: "#a855f7", price: 160000, rent: 55000 },
+    { id: 3, name: "Dana Umum", badgeIcon: "📣", motif: "Gotong Royong", type: "chance", group: "EVENT", color: "#38bdf8", price: 0, rent: 0, desc: "Ambil kartu Dana Umum absurd khas Indonesia!" },
+    { id: 4, name: "Surabaya", badgeIcon: "🦈", motif: "Suroboyo", type: "property", group: "Jawa", color: "#a855f7", price: 180000, rent: 65000 },
+    { id: 5, name: "Stasiun Gambir", badgeIcon: "🚆", motif: "Rel Kota", type: "station", group: "TRANSPORT", color: "#334155", price: 220000, rent: 85000 },
+    { id: 6, name: "Medan", badgeIcon: "🕌", motif: "Ulos", type: "property", group: "Sumatera", color: "#ec4899", price: 200000, rent: 75000 },
+    { id: 7, name: "Palembang", badgeIcon: "🌉", motif: "Songket", type: "property", group: "Sumatera", color: "#ec4899", price: 200000, rent: 75000 },
+    { id: 8, name: "PENJARA / KUNJUNGAN", badgeIcon: "⛓️", motif: "Jeruji", type: "jail", group: "JAIL", color: "#64748b", price: 0, rent: 0, desc: "Petak kunjungan santai atau masa tahanan 1 giliran." },
+    { id: 9, name: "Padang", badgeIcon: "🍜", motif: "Minang", type: "property", group: "Sumatera", color: "#ec4899", price: 220000, rent: 85000 },
+    { id: 10, name: "Batam", badgeIcon: "⚓", motif: "Melayu", type: "property", group: "Sumatera", color: "#ec4899", price: 240000, rent: 95000 },
+    { id: 11, name: "Pajak Kota", badgeIcon: "🧾", motif: "Kas Negara", type: "tax", group: "TAX", color: "#ef4444", price: 0, rent: 100000, desc: "Bayar pajak daerah sebesar Rp 100.000 ke kas." },
+    { id: 12, name: "Makassar", badgeIcon: "⛵", motif: "Phinisi", type: "property", group: "Sulawesi", color: "#f97316", price: 260000, rent: 105000 },
+    { id: 13, name: "Pelabuhan Bitung", badgeIcon: "🚢", motif: "Samudra", type: "station", group: "TRANSPORT", color: "#334155", price: 240000, rent: 95000 },
+    { id: 14, name: "Manado", badgeIcon: "🪸", motif: "Bunaken", type: "property", group: "Sulawesi", color: "#f97316", price: 280000, rent: 115000 },
+    { id: 15, name: "PARKIR BEBAS", badgeIcon: "☕", motif: "Warkop", type: "freeparking", group: "FREE", color: "#14b8a6", price: 0, rent: 0, desc: "Zona istirahat aman. Tidak ada tagihan di petak ini." },
+    { id: 16, name: "Balikpapan", badgeIcon: "🛢️", motif: "Dayak", type: "property", group: "Kalimantan", color: "#eab308", price: 300000, rent: 125000 },
+    { id: 17, name: "Kesempatan", badgeIcon: "🎲", motif: "Plot Twist", type: "chance", group: "EVENT", color: "#38bdf8", price: 0, rent: 0, desc: "Kartu Kesempatan absurd: plot twist warga lokal!" },
+    { id: 18, name: "Pontianak", badgeIcon: "🧭", motif: "Khatulistiwa", type: "property", group: "Kalimantan", color: "#eab308", price: 300000, rent: 125000 },
+    { id: 19, name: "Banjarmasin", badgeIcon: "🛶", motif: "Sasirangan", type: "property", group: "Kalimantan", color: "#eab308", price: 320000, rent: 135000 },
+    { id: 20, name: "Bandara Ngurah Rai", badgeIcon: "✈️", motif: "Gapura", type: "station", group: "TRANSPORT", color: "#334155", price: 280000, rent: 110000 },
+    { id: 21, name: "Ubud", badgeIcon: "🌾", motif: "Subak", type: "property", group: "Bali & Nusa", color: "#22c55e", price: 350000, rent: 150000 },
+    { id: 22, name: "MASUK PENJARA", badgeIcon: "🚨", motif: "Tilang", type: "gotojail", group: "GOTOJAIL", color: "#dc2626", price: 0, rent: 0, desc: "Langsung menuju Penjara dan lewati giliran berikutnya!" },
+    { id: 23, name: "Seminyak", badgeIcon: "🌅", motif: "Poleng", type: "property", group: "Bali & Nusa", color: "#22c55e", price: 370000, rent: 160000 },
+    { id: 24, name: "Lombok", badgeIcon: "⛰️", motif: "Tenun", type: "property", group: "Bali & Nusa", color: "#22c55e", price: 390000, rent: 170000 },
+    { id: 25, name: "Pajak Mewah", badgeIcon: "💎", motif: "Cukai", type: "tax", group: "TAX", color: "#ef4444", price: 0, rent: 150000, desc: "Bayar pajak properti mewah sebesar Rp 150.000." },
+    { id: 26, name: "Labuan Bajo", badgeIcon: "🦎", motif: "Komodo", type: "property", group: "Papua & Timur", color: "#3b82f6", price: 420000, rent: 185000 },
+    { id: 27, name: "Raja Ampat", badgeIcon: "🏝️", motif: "Asmat", type: "property", group: "Papua & Timur", color: "#3b82f6", price: 460000, rent: 210000 },
+    { id: 28, name: "Jayapura", badgeIcon: "🪶", motif: "Cenderawasih", type: "property", group: "Papua & Timur", color: "#3b82f6", price: 440000, rent: 195000 },
+    { id: 29, name: "Dana Umum", badgeIcon: "📣", motif: "Gotong Royong", type: "chance", group: "EVENT", color: "#38bdf8", price: 0, rent: 0, desc: "Ambil kartu Dana Umum absurd khas Indonesia!" },
+    { id: 30, name: "Sorong", badgeIcon: "🐚", motif: "Timur", type: "property", group: "Papua & Timur", color: "#3b82f6", price: 480000, rent: 225000 },
+    { id: 31, name: "Pelabuhan Merak", badgeIcon: "⛴️", motif: "Selat", type: "station", group: "TRANSPORT", color: "#334155", price: 260000, rent: 105000 },
+    { id: 32, name: "Bogor", badgeIcon: "🌧️", motif: "Botani", type: "property", group: "Jawa", color: "#a855f7", price: 170000, rent: 60000 },
+    { id: 33, name: "Semarang", badgeIcon: "🏮", motif: "Lawang", type: "property", group: "Jawa", color: "#a855f7", price: 190000, rent: 70000 },
+    { id: 34, name: "Kesempatan", badgeIcon: "🎲", motif: "Plot Twist", type: "chance", group: "EVENT", color: "#38bdf8", price: 0, rent: 0, desc: "Kartu Kesempatan absurd: plot twist warga lokal!" },
+    { id: 35, name: "Solo", badgeIcon: "🎭", motif: "Sogan", type: "property", group: "Jawa", color: "#a855f7", price: 175000, rent: 62000 },
+    { id: 36, name: "Pajak Daerah", badgeIcon: "🏛️", motif: "Retribusi", type: "tax", group: "TAX", color: "#ef4444", price: 0, rent: 120000, desc: "Bayar pajak daerah sebesar Rp 120.000 ke kas." },
+    { id: 37, name: "Malang", badgeIcon: "🍎", motif: "Batu", type: "property", group: "Jawa", color: "#a855f7", price: 185000, rent: 68000 },
+    { id: 38, name: "Bandara Juanda", badgeIcon: "🛫", motif: "Angkasa", type: "station", group: "TRANSPORT", color: "#334155", price: 270000, rent: 110000 },
+    { id: 39, name: "Denpasar", badgeIcon: "🌺", motif: "Tridatu", type: "property", group: "Bali & Nusa", color: "#22c55e", price: 410000, rent: 180000 }
   ];
 
   const PLAYER_COLORS = [
@@ -59,10 +60,10 @@
   ];
 
   const HOUSE_COST = 100000;
+  const HOTEL_COST = 200000; // Biaya bangun hotel setelah memiliki 4 rumah
   const START_BONUS = 200000; // Aturan #1: Setiap memutari START dapat 200k
   const HOP_DELAY_MS = 500; // Aturan #2: Kecepatan loncat 0.5 detik
-  const ASSET_SELL_RATE = 0.8; // Aturan #5: Jual aset ke bank 80% dari (tanah + rumah)
-
+  const ASSET_SELL_RATE = 0.8; // Aturan #5: Jual aset ke bank 80% dari (tanah + rumah + hotel)
   // Aturan #3: Kartu Kesempatan & Dana Umum absurd kehidupan Indonesia
   const CHANCE_DECK = [
     {
@@ -190,8 +191,26 @@
   function getTileRent(tile, prop) {
     if (!prop) return 0;
     const base = tile.rent || 0;
+    if (prop.hotel) {
+      return Math.round((base * 4.5) / 5000) * 5000;
+    }
     const mult = 1 + (prop.houses || 0) * 0.65;
     return Math.round((base * mult) / 5000) * 5000;
+  }
+
+  // Menghitung nilai jual aset ke bank (80% dari harga tanah + total biaya rumah + hotel)
+  function getAssetBankBuybackValue(tile, prop) {
+    if (!tile || !prop) return 0;
+    const landCost = Number(tile.price || 0);
+    const houseCost = Number(prop.houses || 0) * HOUSE_COST;
+    const hotelCost = prop.hotel ? HOTEL_COST : 0;
+    return Math.round((landCost + houseCost + hotelCost) * ASSET_SELL_RATE);
+  }
+
+  function formatBuildingLabel(prop) {
+    if (!prop) return "0 Rumah";
+    if (prop.hotel) return "1 Hotel (Max)";
+    return `${prop.houses || 0} / 4 Rumah`;
   }
 
   // Menghitung nilai jual aset ke bank (80% dari harga tanah + total biaya rumah)
@@ -223,7 +242,8 @@
         inJailTurns: 0,
         bankrupt: false,
         lapsCompleted: 0,
-        boughtInLap: -1 // Aturan #4: melacak putaran ke berapa pemain sudah membeli tanah
+        boughtInLap: -1, // Beli tanah maksimal 1x per putaran
+        builtInLap: -1   // Bangun rumah/hotel maksimal 1x per putaran
       });
     }
 
@@ -607,7 +627,7 @@
 
       player.money -= tile.price;
       player.boughtInLap = currentLap;
-      state.ownership[tile.id] = { ownerId: player.id, houses: 0 };
+      state.ownership[tile.id] = { ownerId: player.id, houses: 0, hotel: false };
       const msg = `${player.name} membeli ${tile.name} seharga ${formatRupiah(tile.price)} (Putaran #${currentLap + 1}).`;
       state.lastCardMessage = msg;
       state.tilePopup = {
@@ -630,13 +650,88 @@
     }
 
     if (action.type === "BUILD_HOUSE") {
-      if (state.isMoving) return { changed: false, asyncRolling: false };
+      if (state.isMoving || state.isRolling) return { changed: false, asyncRolling: false };
       const tId = Number(action.tileId);
       const tile = TILES[tId];
       const prop = state.ownership[tId];
       if (!tile || !prop || prop.ownerId !== player.id || tile.type !== "property") {
         return { changed: false, asyncRolling: false };
       }
+
+      // Aturan: harus berada di atas tanah sendiri
+      if (player.position !== tId) {
+        return {
+          changed: false,
+          asyncRolling: false,
+          toast: { message: `Bangun rumah/hotel hanya bisa di atas tanah sendiri (${tile.name}).`, type: "warn" }
+        };
+      }
+
+      // Aturan: bangun rumah/hotel hanya 1x setiap 1 putaran
+      const currentLap = Number(player.lapsCompleted || 0);
+      if (Number(player.builtInLap ?? -1) === currentLap) {
+        return {
+          changed: false,
+          asyncRolling: false,
+          toast: { message: `Kuota bangun di putaran #${currentLap + 1} sudah terpakai.`, type: "warn" }
+        };
+      }
+
+      // Jika sudah ada 4 rumah, bangun HOTEL; jika belum, bangun RUMAH
+      if ((prop.houses || 0) < 4) {
+        if (player.money < HOUSE_COST) return { changed: false, asyncRolling: false };
+        player.money -= HOUSE_COST;
+        player.builtInLap = currentLap;
+        prop.houses = (prop.houses || 0) + 1;
+        const msg = `${player.name} membangun rumah #${prop.houses} di ${tile.name} (Putaran #${currentLap + 1}).`;
+        state.lastCardMessage = msg;
+        state.tilePopup = {
+          id: Date.now() + Math.random(),
+          category: "PEMBANGUNAN RUMAH",
+          accent: "#10b981",
+          title: tile.name.toUpperCase(),
+          subtitle: `${player.name} • Rumah ke-${prop.houses} dari 4`,
+          description: `Sewa baru di ${tile.name} meningkat menjadi ${formatRupiah(getTileRent(tile, prop))}.`,
+          amountText: `-${formatRupiah(HOUSE_COST)}`,
+          amountTone: "positive"
+        };
+        addLog(state, msg);
+        return {
+          changed: true,
+          asyncRolling: false,
+          selectedTileId: tId,
+          toast: { message: msg, type: "success" }
+        };
+      }
+
+      if ((prop.houses || 0) >= 4 && !prop.hotel) {
+        if (player.money < HOTEL_COST) return { changed: false, asyncRolling: false };
+        player.money -= HOTEL_COST;
+        player.builtInLap = currentLap;
+        prop.hotel = true;
+        const msg = `🏨 ${player.name} membangun HOTEL di ${tile.name} (Putaran #${currentLap + 1})!`;
+        state.lastCardMessage = msg;
+        state.tilePopup = {
+          id: Date.now() + Math.random(),
+          category: "PEMBANGUNAN HOTEL",
+          accent: "#f59e0b",
+          title: tile.name.toUpperCase(),
+          subtitle: `${player.name} • Hotel Nusantara`,
+          description: `4 rumah berhasil di-upgrade menjadi HOTEL! Sewa baru: ${formatRupiah(getTileRent(tile, prop))}.`,
+          amountText: `-${formatRupiah(HOTEL_COST)}`,
+          amountTone: "positive"
+        };
+        addLog(state, msg);
+        return {
+          changed: true,
+          asyncRolling: false,
+          selectedTileId: tId,
+          toast: { message: msg, type: "success" }
+        };
+      }
+
+      return { changed: false, asyncRolling: false };
+    }
       if (prop.houses >= 4 || player.money < HOUSE_COST) {
         return { changed: false, asyncRolling: false };
       }
@@ -676,18 +771,20 @@
 
       const refund = getAssetBankBuybackValue(tile, prop);
       const houseCount = Number(prop.houses || 0);
+      const hadHotel = Boolean(prop.hotel);
       delete state.ownership[tId];
       player.money += refund;
 
-      const msg = `${player.name} menjual aset ${tile.name} (${houseCount} rumah) ke bank seharga ${formatRupiah(refund)} (80%).`;
+      const labelAset = hadHotel ? "Hotel + 4 rumah" : `${houseCount} rumah`;
+      const msg = `${player.name} menjual aset ${tile.name} (${labelAset}) ke bank seharga ${formatRupiah(refund)} (80%).`;
       state.lastCardMessage = msg;
       state.tilePopup = {
         id: Date.now() + Math.random(),
         category: "JUAL ASET KE BANK (80%)",
         accent: "#f59e0b",
         title: tile.name.toUpperCase(),
-        subtitle: `Dijual oleh ${player.name} • ${houseCount} Rumah`,
-        description: `Bank membeli kembali tanah beserta ${houseCount} rumah dengan nilai 80% dari total modal.`,
+        subtitle: `Dijual oleh ${player.name} • ${labelAset}`,
+        description: `Bank membeli kembali tanah beserta ${labelAset} dengan nilai 80% dari total modal.`,
         amountText: `+${formatRupiah(refund)}`,
         amountTone: "positive"
       };
@@ -753,8 +850,13 @@
 
       const bar = document.createElement("div");
       bar.style.backgroundColor = tile.color;
-      bar.className = "h-2.5 w-full flex items-center justify-center gap-0.5";
-      if (prop && prop.houses > 0) {
+      bar.className = "h-2.5 w-full flex items-center justify-center gap-0.5 px-0.5";
+      if (prop && prop.hotel) {
+        const hotelTag = document.createElement("span");
+        hotelTag.className = "text-[8px] font-black text-amber-200 leading-none tracking-tight";
+        hotelTag.textContent = "🏨 HOTEL";
+        bar.appendChild(hotelTag);
+      } else if (prop && prop.houses > 0) {
         for (let h = 0; h < prop.houses; h++) {
           const dot = document.createElement("span");
           dot.className = "w-1.5 h-1.5 rounded-full bg-white";
@@ -766,8 +868,10 @@
       const body = document.createElement("div");
       body.className = "px-1 flex-1 flex flex-col items-center justify-center text-center leading-tight";
       body.innerHTML = `
-        <span class="text-[9px] sm:text-[10px] font-bold text-slate-800 line-clamp-2">${tile.name}</span>
-        ${tile.price > 0 ? `<span class="text-[8px] sm:text-[9px] font-semibold text-slate-500 mt-0.5">${Math.round(tile.price / 1000)}k</span>` : ""}
+        <span class="text-[10px] sm:text-xs leading-none mb-0.5">${tile.badgeIcon || "🏛️"}</span>
+        <span class="text-[8px] sm:text-[9px] font-extrabold text-slate-900 line-clamp-2">${tile.name}</span>
+        <span class="text-[7px] text-amber-800/80 font-semibold mt-0.5 hidden xl:inline">${tile.motif || ""}</span>
+        ${tile.price > 0 ? `<span class="text-[8px] font-bold text-emerald-700 mt-0.5">${Math.round(tile.price / 1000)}k</span>` : ""}
       `;
       cell.appendChild(body);
 
@@ -834,12 +938,14 @@
     TILES,
     PLAYER_COLORS,
     HOUSE_COST,
+    HOTEL_COST,
     START_BONUS,
     HOP_DELAY_MS,
     ASSET_SELL_RATE,
     formatRupiah,
     getTileRent,
     getAssetBankBuybackValue,
+    formatBuildingLabel,
     addLog,
     createGameState,
     handlePadGameAction,
