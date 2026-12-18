@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -19,7 +20,6 @@
     ::-webkit-scrollbar { width: 5px; height: 5px; }
     ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 9999px; }
 
-    /* Papan mini di Pad HP untuk main jarak jauh */
     .pad-board-grid {
       display: grid;
       grid-template-columns: 1.35fr repeat(9, 1fr) 1.35fr;
@@ -84,7 +84,6 @@
   </header>
 
   <main class="flex-1 w-full max-w-xl mx-auto p-3 sm:p-4 flex flex-col justify-between gap-3.5">
-    <!-- Papan Mini di Paling Atas setelah Header -->
     <section id="pad-board-section" class="bg-slate-900/80 border border-amber-800/40 rounded-2xl p-2.5 shadow-lg">
       <div class="flex items-center justify-between mb-1.5 px-1">
         <span class="text-[10px] font-black uppercase tracking-wider text-amber-300">Papan Online (Mode Jarak Jauh)</span>
@@ -93,13 +92,36 @@
       <div id="pad-board-grid" class="pad-board-grid"></div>
     </section>
 
-    <!-- Tombol Lempar Dadu & Akhiri Giliran tepat di bawah board -->
+    <!-- Tombol Lempar Dadu & Akhiri Giliran -->
     <section class="grid grid-cols-2 gap-2.5">
       <button id="btn-roll" type="button" onclick="sendAction('ROLL_DICE')" class="py-4 px-4 rounded-2xl font-black text-sm sm:text-base tracking-wide bg-gradient-to-r from-emerald-400 to-teal-500 hover:from-emerald-300 hover:to-teal-400 disabled:opacity-35 disabled:cursor-not-allowed text-slate-950 shadow-xl active:scale-[0.98] transition flex items-center justify-center gap-2">
         <span class="text-xl">🎲</span><span>LEMPAR DADU</span>
       </button>
       <button id="btn-end-turn" type="button" onclick="sendAction('END_TURN')" class="py-4 px-4 rounded-2xl font-extrabold text-sm sm:text-base bg-slate-800 hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed text-white border border-slate-600 active:scale-[0.98] transition flex items-center justify-center gap-2">
         <span>⏭️</span><span>AKHIRI GILIRAN</span>
+      </button>
+    </section>
+
+    <!-- Walkie-Talkie PTT (Max 5 Detik, Auto-Mute Pemain Lain) -->
+    <section class="bg-slate-900/90 border border-cyan-700/40 rounded-2xl p-3 flex items-center justify-between gap-3">
+      <div class="min-w-0">
+        <div class="flex items-center gap-2">
+          <span class="text-[11px] font-black uppercase tracking-wider text-cyan-300">Radio PTT (Max 5s)</span>
+          <span id="ptt-timer-badge" class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">Siap</span>
+        </div>
+        <p id="ptt-status-text" class="text-[11px] text-slate-400 truncate mt-0.5">Tahan tombol mic untuk memanggil giliran.</p>
+      </div>
+
+      <button
+        id="btn-ptt"
+        type="button"
+        onpointerdown="startPtt(event)"
+        onpointerup="stopPtt()"
+        onpointercancel="stopPtt()"
+        onpointerleave="if (isRecordingPtt) stopPtt();"
+        class="px-4 py-3 rounded-xl font-black text-xs bg-cyan-400 hover:bg-cyan-300 disabled:opacity-35 disabled:cursor-not-allowed text-slate-950 active:scale-95 transition shrink-0 flex items-center gap-1.5"
+      >
+        <span>🎙️</span><span id="btn-ptt-label">TAHAN MIC</span>
       </button>
     </section>
 
@@ -187,6 +209,7 @@
       renderBoardToGrid: () => {}
     };
 
+    const PTT_MAX_MS = 5000;
     const urlParams = new URLSearchParams(window.location.search);
     let roomCode = (urlParams.get("room") || "NUSA88").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10) || "NUSA88";
     let selectedSlot = Math.max(0, Math.min(3, Number(urlParams.get("slot") || 0)));
@@ -195,6 +218,18 @@
     let ws = null;
     let reconnectTimer = null;
     let isConnected = false;
+
+    // State PTT (Push-to-Talk)
+    let voiceLock = null;
+    let isRequestingPtt = false;
+    let isRecordingPtt = false;
+    let mediaRecorder = null;
+    let micStream = null;
+    let audioChunks = [];
+    let pttStartTime = 0;
+    let pttMaxTimer = null;
+    let pttCountdownInterval = null;
+    let activeAudioEl = null;
 
     function toggleFullscreen() {
       if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
@@ -230,14 +265,181 @@
       return `${protocol}//${window.location.host}`;
     }
 
+    function cleanupMicStream() {
+      if (pttMaxTimer) { clearTimeout(pttMaxTimer); pttMaxTimer = null; }
+      if (pttCountdownInterval) { clearInterval(pttCountdownInterval); pttCountdownInterval = null; }
+      if (micStream) {
+        micStream.getTracks().forEach((t) => t.stop());
+        micStream = null;
+      }
+      mediaRecorder = null;
+      isRecordingPtt = false;
+      isRequestingPtt = false;
+    }
+
+    function renderPttUi() {
+      const btn = document.getElementById("btn-ptt");
+      const label = document.getElementById("btn-ptt-label");
+      const badge = document.getElementById("ptt-timer-badge");
+      const status = document.getElementById("ptt-status-text");
+      if (!btn || !label || !badge || !status) return;
+
+      const lockedByOther = Boolean(voiceLock && voiceLock.locked && voiceLock.slotIndex !== selectedSlot);
+
+      if (isRecordingPtt) {
+        const elapsed = Math.min(PTT_MAX_MS, Date.now() - pttStartTime);
+        const leftSec = Math.max(0, ((PTT_MAX_MS - elapsed) / 1000)).toFixed(1);
+        btn.disabled = false;
+        btn.className = "px-4 py-3 rounded-xl font-black text-xs bg-rose-500 text-white active:scale-95 transition shrink-0 flex items-center gap-1.5 animate-pulse";
+        label.textContent = "LEPAS KIRIM";
+        badge.textContent = `${leftSec}s`;
+        badge.className = "text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300";
+        status.textContent = "Merekam suara (mic pemain lain mati)...";
+        return;
+      }
+
+      if (lockedByOther) {
+        btn.disabled = true;
+        btn.className = "px-4 py-3 rounded-xl font-black text-xs bg-slate-800 text-slate-400 border border-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition shrink-0 flex items-center gap-1.5";
+        label.textContent = "MIC MATI";
+        badge.textContent = "TERKUNCI";
+        badge.className = "text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300";
+        status.textContent = `${voiceLock.speakerName} sedang berbicara...`;
+        return;
+      }
+
+      btn.disabled = !isConnected || isRequestingPtt;
+      btn.className = "px-4 py-3 rounded-xl font-black text-xs bg-cyan-400 hover:bg-cyan-300 disabled:opacity-35 disabled:cursor-not-allowed text-slate-950 active:scale-95 transition shrink-0 flex items-center gap-1.5";
+      label.textContent = isRequestingPtt ? "MEMINTA..." : "TAHAN MIC";
+      badge.textContent = "MAX 5s";
+      badge.className = "text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-slate-800 text-cyan-300";
+      status.textContent = "Tahan tombol mic untuk memanggil giliran.";
+    }
+
+    async function beginRecordingAfterLock() {
+      if (!isRequestingPtt) return;
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error("Browser tidak mendukung mikrofon (pastikan HTTPS).");
+        }
+        micStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+        });
+
+        const mimeCandidates = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
+        const chosenMime = mimeCandidates.find((m) => typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(m)) || "";
+        mediaRecorder = chosenMime ? new MediaRecorder(micStream, { mimeType: chosenMime }) : new MediaRecorder(micStream);
+        audioChunks = [];
+
+        mediaRecorder.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) audioChunks.push(ev.data);
+        };
+
+        mediaRecorder.onstop = () => {
+          const durationMs = Math.max(250, Math.min(PTT_MAX_MS, Date.now() - pttStartTime));
+          const blob = new Blob(audioChunks, { type: mediaRecorder?.mimeType || "audio/webm" });
+          cleanupMicStream();
+          renderPttUi();
+
+          if (blob.size < 200 || !ws || ws.readyState !== WebSocket.OPEN) {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({ event: "VOICE_RELEASE", roomCode, slotIndex: selectedSlot }));
+            }
+            return;
+          }
+
+          const reader = new FileReader();
+          reader.onloadend = () => {
+            const base64 = String(reader.result || "").split(",")[1] || "";
+            if (!base64 || !ws || ws.readyState !== WebSocket.OPEN) return;
+            ws.send(JSON.stringify({
+              event: "VOICE_CLIP",
+              roomCode,
+              slotIndex: selectedSlot,
+              speakerName: DEFAULT_SLOTS[selectedSlot]?.name || `HP ${selectedSlot + 1}`,
+              durationMs,
+              mimeType: blob.type || "audio/webm",
+              audioData: base64
+            }));
+            showToast("Suara terkirim ke semua Pad & Dashboard.", "success");
+          };
+          reader.readAsDataURL(blob);
+        };
+
+        pttStartTime = Date.now();
+        isRecordingPtt = true;
+        isRequestingPtt = false;
+        mediaRecorder.start();
+        renderPttUi();
+
+        pttCountdownInterval = setInterval(renderPttUi, 100);
+        pttMaxTimer = setTimeout(() => {
+          if (isRecordingPtt) stopPtt();
+        }, PTT_MAX_MS);
+      } catch (err) {
+        cleanupMicStream();
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ event: "VOICE_RELEASE", roomCode, slotIndex: selectedSlot }));
+        }
+        renderPttUi();
+        showToast(err.message || "Gagal mengakses mikrofon.", "danger");
+      }
+    }
+
+    function startPtt(event) {
+      if (event) event.preventDefault();
+      if (!isConnected || !ws || ws.readyState !== WebSocket.OPEN) {
+        showToast("Hubungkan Pad ke room dulu.", "warn");
+        return;
+      }
+      if (voiceLock && voiceLock.locked && voiceLock.slotIndex !== selectedSlot) {
+        showToast(`Mic sedang dipakai ${voiceLock.speakerName}.`, "warn");
+        return;
+      }
+      if (isRecordingPtt || isRequestingPtt) return;
+
+      isRequestingPtt = true;
+      renderPttUi();
+      ws.send(JSON.stringify({
+        event: "VOICE_REQUEST",
+        roomCode,
+        slotIndex: selectedSlot,
+        speakerName: DEFAULT_SLOTS[selectedSlot]?.name || `HP ${selectedSlot + 1}`
+      }));
+    }
+
+    function stopPtt() {
+      if (isRequestingPtt && !isRecordingPtt) {
+        isRequestingPtt = false;
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ event: "VOICE_RELEASE", roomCode, slotIndex: selectedSlot }));
+        }
+        renderPttUi();
+        return;
+      }
+      if (isRecordingPtt && mediaRecorder && mediaRecorder.state !== "inactive") {
+        try { mediaRecorder.stop(); } catch (e) { cleanupMicStream(); }
+      }
+    }
+
+    function playIncomingVoiceClip(msg) {
+      if (!msg || !msg.audioData) return;
+      try {
+        if (activeAudioEl) {
+          activeAudioEl.pause();
+          activeAudioEl = null;
+        }
+        const src = `data:${msg.mimeType || "audio/webm"};base64,${msg.audioData}`;
+        const audio = new Audio(src);
+        activeAudioEl = audio;
+        audio.play().catch(() => {});
+        showToast(`🎙️ ${msg.speakerName}: pesan suara`, "info");
+      } catch (e) {}
+    }
+
     function connectRelay() {
-      if (reconnectTimer) {
-        clearTimeout(reconnectTimer);
-        reconnectTimer = null;
-      }
-      if (ws) {
-        try { ws.onclose = null; ws.close(); } catch (e) {}
-      }
+      if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+      if (ws) { try { ws.onclose = null; ws.close(); } catch (e) {} }
 
       isConnected = false;
       const dot = document.getElementById("ws-dot");
@@ -253,6 +455,7 @@
           if (statusText) statusText.textContent = "Pad Terhubung";
           ws.send(JSON.stringify({ event: "JOIN_ROOM", roomCode, role: "pad", slotIndex: selectedSlot }));
           renderPad();
+          renderPttUi();
         };
         ws.onmessage = (event) => {
           try {
@@ -262,27 +465,60 @@
             if (Array.isArray(msg.connectedSlots) && msg.connectedSlots.length > connectedPlayersCount) {
               connectedPlayersCount = msg.connectedSlots.length;
             }
+            if (msg.voiceLock !== undefined) voiceLock = msg.voiceLock;
+
+            if (msg.event === "VOICE_LOCKED") {
+              voiceLock = { locked: true, slotIndex: msg.speakerSlot, speakerName: msg.speakerName, expiresAt: msg.expiresAt };
+              renderPttUi();
+              if (isRequestingPtt && msg.speakerSlot === selectedSlot) {
+                beginRecordingAfterLock();
+              }
+              return;
+            }
+
+            if (msg.event === "VOICE_UNLOCKED") {
+              voiceLock = null;
+              renderPttUi();
+              return;
+            }
+
+            if (msg.event === "VOICE_BUSY") {
+              isRequestingPtt = false;
+              renderPttUi();
+              if (msg.toast) showToast(msg.toast.message, msg.toast.type || "warn");
+              return;
+            }
+
+            if (msg.event === "VOICE_CLIP") {
+              playIncomingVoiceClip(msg);
+              return;
+            }
+
             if (msg.state) gameState = msg.state;
             renderPad();
+            renderPttUi();
             if (msg.toast) showToast(msg.toast.message, msg.toast.type || "info");
           } catch (e) {}
         };
         ws.onclose = () => {
           isConnected = false;
+          voiceLock = null;
+          cleanupMicStream();
           if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0";
           if (statusText) statusText.textContent = "Terputus";
           renderPad();
+          renderPttUi();
           reconnectTimer = setTimeout(connectRelay, 2200);
         };
         ws.onerror = () => {
           isConnected = false;
-          if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0";
-          if (statusText) statusText.textContent = "Error Koneksi";
           renderPad();
+          renderPttUi();
         };
       } catch (e) {
         isConnected = false;
         renderPad();
+        renderPttUi();
         reconnectTimer = setTimeout(connectRelay, 2500);
       }
     }
@@ -301,7 +537,9 @@
       if (inputEl) inputEl.value = roomCode;
       gameState = null;
       connectedPlayersCount = 0;
+      voiceLock = null;
       renderPad();
+      renderPttUi();
       showToast(`Menghubungkan ke room ${roomCode}...`, "info");
       connectRelay();
     }
@@ -328,10 +566,7 @@
       const slotWrap = document.getElementById("slot-buttons");
       if (!slotWrap) return;
 
-      const palette = (Array.isArray(Game.PLAYER_COLORS) && Game.PLAYER_COLORS.length > 0)
-        ? Game.PLAYER_COLORS
-        : DEFAULT_SLOTS;
-
+      const palette = (Array.isArray(Game.PLAYER_COLORS) && Game.PLAYER_COLORS.length > 0) ? Game.PLAYER_COLORS : DEFAULT_SLOTS;
       const maxSlots = isStarted ? Math.max(2, playersList.length) : 4;
       const slotsToRender = [];
       for (let idx = 0; idx < maxSlots; idx++) {
@@ -355,6 +590,7 @@
             ws.send(JSON.stringify({ event: "JOIN_ROOM", roomCode, role: "pad", slotIndex: selectedSlot }));
           }
           renderPad();
+          renderPttUi();
         };
         btn.className = `py-2.5 px-3 rounded-xl text-xs font-extrabold border transition flex items-center justify-center gap-1.5 ${
           isSelected ? "bg-white text-slate-950 border-white shadow" : "bg-slate-800/90 text-slate-300 border-slate-700"
@@ -435,9 +671,7 @@
         try {
           const boardState = gameState || Game.createGameState(4, DEFAULT_SLOTS.map((c) => c.name), roomCode, false);
           Game.renderBoardToGrid(boardGridEl, boardState, player.position, null);
-        } catch (err) {
-          console.error("Pad board render error:", err);
-        }
+        } catch (err) {}
       }
 
       const ctxEl = document.getElementById("context-box");
@@ -451,19 +685,8 @@
       if (ctxEl) {
         if (isBuyableTile && !prop) {
           const canBuy = isMyTurn && !alreadyBoughtThisLap && player.money >= (tile.price || 0);
-          const statusLabel = alreadyBoughtThisLap
-            ? "Kuota Beli Putaran Ini Habis"
-            : !isMyTurn
-            ? `Properti Kosong • Giliran ${currentTurnPlayer ? currentTurnPlayer.name : "Lain"}`
-            : player.money < (tile.price || 0)
-            ? "Saldo Kurang"
-            : "Properti Kosong";
-          const buttonLabel = alreadyBoughtThisLap
-            ? "SUDAH BELI"
-            : !isMyTurn
-            ? "BELI (TUNGGU)"
-            : "BELI";
-
+          const statusLabel = alreadyBoughtThisLap ? "Kuota Beli Putaran Ini Habis" : !isMyTurn ? `Properti Kosong • Giliran ${currentTurnPlayer ? currentTurnPlayer.name : "Lain"}` : player.money < (tile.price || 0) ? "Saldo Kurang" : "Properti Kosong";
+          const buttonLabel = alreadyBoughtThisLap ? "SUDAH BELI" : !isMyTurn ? "BELI (TUNGGU)" : "BELI";
           ctxEl.innerHTML = `
             <div class="min-w-0">
               <div class="text-[11px] font-bold uppercase truncate ${alreadyBoughtThisLap ? "text-rose-300" : "text-amber-300"}">${statusLabel}</div>
@@ -483,7 +706,6 @@
       if (ownedEl) {
         ownedEl.innerHTML = "";
         const entries = isStarted ? Object.entries(gameState.ownership || {}).filter(([, val]) => val.ownerId === player.id) : [];
-
         if (entries.length === 0) {
           ownedEl.innerHTML = `<div class="text-xs text-slate-500 text-center py-5">Belum ada properti yang dimiliki.</div>`;
         } else {
@@ -519,6 +741,7 @@
     window.addEventListener("DOMContentLoaded", () => {
       document.getElementById("room-input").value = roomCode;
       renderPad();
+      renderPttUi();
       if (urlParams.get("autoconnect") === "1") connectRelay();
     });
   </script>
