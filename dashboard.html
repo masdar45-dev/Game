@@ -427,94 +427,34 @@
       badge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30";
 
       const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
-      const endpoints = [
-        `${proto}//${window.location.host}`,
-        `${proto}//${window.location.host}/ws`
-      ];
-      let endpointIdx = 0;
+      const targetUrl = `${proto}//${window.location.host}`;
 
-      const openEndpoint = () => {
-        const targetUrl = endpoints[endpointIdx] || endpoints[0];
-        let opened = false;
-        try {
-          ws = new WebSocket(targetUrl);
-          ws.onopen = () => {
-            opened = true;
-            isDashboardActive = true;
-            badge.textContent = "Dashboard Aktif";
-            badge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30";
-            updateFlowBadges();
-            ws.send(JSON.stringify({ event: "JOIN_ROOM", roomCode, role: "dashboard" }));
-            syncStateOut();
-          };
-          ws.onmessage = (ev) => {
-            try {
-              const msg = JSON.parse(ev.data);
-              if (msg.roomCode && msg.roomCode !== roomCode) return;
-              syncConnectedSlotsFromServer(msg);
-
-              if (msg.event === "JOIN_ROOM" && msg.role === "pad" && typeof msg.slotIndex === "number") {
-                connectedPadSlots.add(msg.slotIndex);
-                updateFlowBadges();
-                renderCenterPanels();
-                syncStateOut();
-                showToast(`HP ${msg.slotIndex + 1} terhubung ke Dashboard!`, "success");
-              } else if (msg.event === "GAME_ACTION" && msg.action) {
-                if (typeof msg.action.slotIndex === "number") {
-                  connectedPadSlots.add(msg.action.slotIndex);
-                }
-                if (msg.action.type === "START_GAME") {
-                  startGameFromPad(msg.action);
-                  return;
-                }
-                const res = Game.handlePadGameAction(gameState, msg.action, {
-                  onRender: () => renderAll(),
-                  onSync: (toastObj) => syncStateOut(toastObj),
-                  onToast: (m, t) => showToast(m, t)
-                });
-                if (typeof res.selectedTileId === "number") {
-                  selectedTileId = res.selectedTileId;
-                }
-                if (res.changed) {
-                  renderAll();
-                  syncStateOut(res.toast || null);
-                  if (res.toast) showToast(res.toast.message, res.toast.type || "info");
-                } else if (res.toast) {
-                  showToast(res.toast.message, res.toast.type || "warn");
-                }
-              } else if (msg.event === "STATE_SYNC" && msg.state) {
-                gameState = msg.state;
-                renderAll();
-              }
-            } catch (e) {
-              console.error(e);
-            }
-          };
-          ws.onclose = () => {
-            isDashboardActive = false;
-            updateFlowBadges();
-            if (!opened && endpointIdx + 1 < endpoints.length) {
-              endpointIdx += 1;
-              openEndpoint();
-              return;
-            }
-            badge.textContent = "Terputus";
-            badge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30";
-            reconnectTimer = setTimeout(connectWs, 2000);
-          };
-          ws.onerror = () => {
-            isDashboardActive = false;
-            updateFlowBadges();
-          };
-        } catch (e) {
-          isDashboardActive = false;
+      try {
+        ws = new WebSocket(targetUrl);
+        ws.onopen = () => {
+          isDashboardActive = true;
+          badge.textContent = "Dashboard Aktif";
+          badge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30";
           updateFlowBadges();
-          reconnectTimer = setTimeout(connectWs, 2500);
-        }
-      };
+          ws.send(JSON.stringify({ event: "JOIN_ROOM", roomCode, role: "dashboard" }));
+          syncStateOut();
+        };
+        ws.onmessage = (ev) => {
+          try {
+            const msg = JSON.parse(ev.data);
+            if (msg.roomCode && msg.roomCode !== roomCode) return;
+            syncConnectedSlotsFromServer(msg);
 
-      openEndpoint();
-    }
+            if (msg.event === "JOIN_ROOM" && msg.role === "pad" && typeof msg.slotIndex === "number") {
+              connectedPadSlots.add(msg.slotIndex);
+              updateFlowBadges();
+              renderCenterPanels();
+              syncStateOut();
+              showToast(`HP ${msg.slotIndex + 1} terhubung ke Dashboard!`, "success");
+            } else if (msg.event === "GAME_ACTION" && msg.action) {
+              if (typeof msg.action.slotIndex === "number") {
+                connectedPadSlots.add(msg.action.slotIndex);
+              }
               if (msg.action.type === "START_GAME") {
                 startGameFromPad(msg.action);
                 return;
