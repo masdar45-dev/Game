@@ -213,14 +213,6 @@
     return `${prop.houses || 0} / 4 Rumah`;
   }
 
-  // Menghitung nilai jual aset ke bank (80% dari harga tanah + total biaya rumah)
-  function getAssetBankBuybackValue(tile, prop) {
-    if (!tile || !prop) return 0;
-    const landCost = Number(tile.price || 0);
-    const houseCost = Number(prop.houses || 0) * HOUSE_COST;
-    return Math.round((landCost + houseCost) * ASSET_SELL_RATE);
-  }
-
   function addLog(state, text) {
     if (!state || !Array.isArray(state.logs)) return;
     state.logs.unshift({ time: nowTime(), text });
