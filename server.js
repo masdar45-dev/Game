@@ -1,3 +1,4 @@
+
 // ============================================================================
 // Monopoli Nusantara — Railway WebSocket Relay & Static File Server (server.js)
 // ============================================================================
@@ -8,6 +9,8 @@ const path = require("path");
 const { WebSocketServer } = require("ws");
 
 const PORT = process.env.PORT || 8080;
+const VOICE_MAX_DURATION_MS = 5000;
+const VOICE_LOCK_SAFETY_MS = 8500;
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -64,7 +67,9 @@ function getOrCreateRoom(roomCode) {
     rooms.set(code, {
       clients: new Set(),
       connectedSlots: new Set(),
-      lastState: createLobbyState(code)
+      dashboardCount: 0,
+      lastState: createLobbyState(code),
+      voiceLock: null
     });
   }
   return { code, room: rooms.get(code) };
@@ -112,6 +117,32 @@ function broadcastToRoom(roomCode, dataObj, excludeSocket = null) {
   }
 }
 
+function clearVoiceLock(roomCode, reason = "released") {
+  const entry = rooms.get(roomCode);
+  if (!entry || !entry.voiceLock) return;
+  if (entry.voiceLock.timer) {
+    clearTimeout(entry.voiceLock.timer);
+  }
+  const prev = entry.voiceLock;
+  entry.voiceLock = null;
+  broadcastToRoom(roomCode, {
+    event: "VOICE_UNLOCKED",
+    roomCode,
+    speakerSlot: prev.slotIndex,
+    speakerName: prev.speakerName,
+    reason,
+    voiceLock: null
+  });
+}
+
+function releaseVoiceLockIfOwner(roomCode, ws, reason = "disconnect") {
+  const entry = rooms.get(roomCode);
+  if (!entry || !entry.voiceLock) return;
+  if (entry.voiceLock.socket === ws) {
+    clearVoiceLock(roomCode, reason);
+  }
+}
+
 const server = http.createServer((req, res) => {
   const reqUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);
   let pathname = reqUrl.pathname;
@@ -155,8 +186,10 @@ wss.on("connection", (ws) => {
       if (!payload || !payload.event) return;
 
       if (payload.event === "JOIN_ROOM") {
-        const oldRoom = rooms.get(ws.meta.roomCode);
+        const oldRoomCode = ws.meta.roomCode;
+        const oldRoom = rooms.get(oldRoomCode);
         if (oldRoom) {
+          releaseVoiceLockIfOwner(oldRoomCode, ws, "switch_room");
           oldRoom.clients.delete(ws);
           recomputeConnectedSlots(oldRoom);
         }
@@ -170,11 +203,21 @@ wss.on("connection", (ws) => {
         const connectedSlots = Array.from(room.connectedSlots).sort((a, b) => a - b);
         const dashCount = room.dashboardCount || 0;
 
-        if (room.lastState && ws.readyState === 1) {
+        const lockInfo = room.voiceLock
+          ? {
+              locked: true,
+              slotIndex: room.voiceLock.slotIndex,
+              speakerName: room.voiceLock.speakerName,
+              expiresAt: room.voiceLock.expiresAt
+            }
+          : null;
+
+        if (ws.readyState === 1) {
           ws.send(JSON.stringify({
             event: "STATE_SYNC",
             roomCode: code,
             state: room.lastState,
+            voiceLock: lockInfo,
             connectedPlayersCount: count,
             connectedSlots,
             dashboardCount: dashCount,
@@ -187,7 +230,8 @@ wss.on("connection", (ws) => {
           roomCode: code,
           role: ws.meta.role,
           slotIndex: ws.meta.slotIndex,
-          state: room.lastState
+          state: room.lastState,
+          voiceLock: lockInfo
         }, ws);
         return;
       }
@@ -196,6 +240,93 @@ wss.on("connection", (ws) => {
       ws.meta.roomCode = code;
       room.clients.add(ws);
       recomputeConnectedSlots(room);
+
+      // Floor Control: Request Mic (maksimal 1 pembicara aktif)
+      if (payload.event === "VOICE_REQUEST") {
+        const slotIndex = typeof payload.slotIndex === "number" ? payload.slotIndex : (ws.meta.slotIndex ?? 0);
+        const speakerName = String(payload.speakerName || `HP ${slotIndex + 1}`).slice(0, 24);
+
+        if (room.voiceLock && room.voiceLock.socket !== ws && room.voiceLock.socket.readyState === 1) {
+          if (ws.readyState === 1) {
+            ws.send(JSON.stringify({
+              event: "VOICE_BUSY",
+              roomCode: code,
+              speakerSlot: room.voiceLock.slotIndex,
+              speakerName: room.voiceLock.speakerName,
+              toast: {
+                message: `Mic sedang dipakai ${room.voiceLock.speakerName}.`,
+                type: "warn"
+              }
+            }));
+          }
+          return;
+        }
+
+        if (room.voiceLock && room.voiceLock.timer) {
+          clearTimeout(room.voiceLock.timer);
+        }
+
+        const expiresAt = Date.now() + VOICE_LOCK_SAFETY_MS;
+        const timer = setTimeout(() => {
+          clearVoiceLock(code, "timeout");
+        }, VOICE_LOCK_SAFETY_MS);
+
+        room.voiceLock = {
+          socket: ws,
+          slotIndex,
+          speakerName,
+          expiresAt,
+          timer
+        };
+
+        broadcastToRoom(code, {
+          event: "VOICE_LOCKED",
+          roomCode: code,
+          speakerSlot: slotIndex,
+          speakerName,
+          expiresAt,
+          voiceLock: {
+            locked: true,
+            slotIndex,
+            speakerName,
+            expiresAt
+          }
+        });
+        return;
+      }
+
+      // Floor Control: Release Mic tanpa mengirim clip (mis. batal/error)
+      if (payload.event === "VOICE_RELEASE") {
+        releaseVoiceLockIfOwner(code, ws, "cancelled");
+        return;
+      }
+
+      // Broadcast klip suara (maksimal 5 detik) ke semua Pad & Dashboard
+      if (payload.event === "VOICE_CLIP") {
+        const slotIndex = typeof payload.slotIndex === "number" ? payload.slotIndex : (ws.meta.slotIndex ?? 0);
+        const speakerName = String(payload.speakerName || `HP ${slotIndex + 1}`).slice(0, 24);
+        const durationMs = Math.max(200, Math.min(VOICE_MAX_DURATION_MS, Number(payload.durationMs) || 3000));
+        const audioData = typeof payload.audioData === "string" ? payload.audioData : "";
+        const mimeType = typeof payload.mimeType === "string" ? payload.mimeType : "audio/webm";
+
+        if (!audioData || audioData.length > 1600000) {
+          releaseVoiceLockIfOwner(code, ws, "invalid_clip");
+          return;
+        }
+
+        broadcastToRoom(code, {
+          event: "VOICE_CLIP",
+          roomCode: code,
+          speakerSlot: slotIndex,
+          speakerName,
+          durationMs,
+          mimeType,
+          audioData
+        }, ws);
+
+        releaseVoiceLockIfOwner(code, ws, "clip_sent");
+        return;
+      }
 
       if (payload.event === "STATE_SYNC" && payload.state) {
         room.lastState = payload.state;
@@ -224,6 +355,7 @@ wss.on("connection", (ws) => {
   ws.on("close", () => {
     const entry = rooms.get(ws.meta.roomCode);
     if (entry) {
+      releaseVoiceLockIfOwner(ws.meta.roomCode, ws, "disconnect");
       entry.clients.delete(ws);
       recomputeConnectedSlots(entry);
     }
