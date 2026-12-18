@@ -12,7 +12,7 @@
     { id: 0, name: "START", type: "start", group: "START", color: "#10b981", price: 0, rent: 0, desc: "Titik awal perjalanan. Melewati Start mendapat bonus Rp 200.000." },
     { id: 1, name: "Yogyakarta", type: "property", group: "Jawa", color: "#a855f7", price: 140000, rent: 45000 },
     { id: 2, name: "Bandung", type: "property", group: "Jawa", color: "#a855f7", price: 160000, rent: 55000 },
-    { id: 3, name: "Dana Umum", type: "chance", group: "EVENT", color: "#38bdf8", price: 0, rent: 0, desc: "Ambil kartu Dana Umum atau rezeki tak terduga!" },
+    { id: 3, name: "Dana Umum", type: "chance", group: "EVENT", color: "#38bdf8", price: 0, rent: 0, desc: "Ambil kartu Dana Umum absurd khas Indonesia!" },
     { id: 4, name: "Surabaya", type: "property", group: "Jawa", color: "#a855f7", price: 180000, rent: 65000 },
     { id: 5, name: "Stasiun Gambir", type: "station", group: "TRANSPORT", color: "#334155", price: 220000, rent: 85000 },
     { id: 6, name: "Medan", type: "property", group: "Sumatera", color: "#ec4899", price: 200000, rent: 75000 },
@@ -26,7 +26,7 @@
     { id: 14, name: "Manado", type: "property", group: "Sulawesi", color: "#f97316", price: 280000, rent: 115000 },
     { id: 15, name: "PARKIR BEBAS", type: "freeparking", group: "FREE", color: "#14b8a6", price: 0, rent: 0, desc: "Zona istirahat aman. Tidak ada tagihan di petak ini." },
     { id: 16, name: "Balikpapan", type: "property", group: "Kalimantan", color: "#eab308", price: 300000, rent: 125000 },
-    { id: 17, name: "Kesempatan", type: "chance", group: "EVENT", color: "#38bdf8", price: 0, rent: 0, desc: "Kartu Kesempatan: bonus uang, pajak, atau maju ke depan!" },
+    { id: 17, name: "Kesempatan", type: "chance", group: "EVENT", color: "#38bdf8", price: 0, rent: 0, desc: "Kartu Kesempatan absurd: plot twist warga lokal!" },
     { id: 18, name: "Pontianak", type: "property", group: "Kalimantan", color: "#eab308", price: 300000, rent: 125000 },
     { id: 19, name: "Banjarmasin", type: "property", group: "Kalimantan", color: "#eab308", price: 320000, rent: 135000 },
     { id: 20, name: "Bandara Ngurah Rai", type: "station", group: "TRANSPORT", color: "#334155", price: 280000, rent: 110000 },
@@ -38,12 +38,12 @@
     { id: 26, name: "Labuan Bajo", type: "property", group: "Papua & Timur", color: "#3b82f6", price: 420000, rent: 185000 },
     { id: 27, name: "Raja Ampat", type: "property", group: "Papua & Timur", color: "#3b82f6", price: 460000, rent: 210000 },
     { id: 28, name: "Jayapura", type: "property", group: "Papua & Timur", color: "#3b82f6", price: 440000, rent: 195000 },
-    { id: 29, name: "Dana Umum", type: "chance", group: "EVENT", color: "#38bdf8", price: 0, rent: 0, desc: "Ambil kartu Dana Umum atau rezeki tak terduga!" },
+    { id: 29, name: "Dana Umum", type: "chance", group: "EVENT", color: "#38bdf8", price: 0, rent: 0, desc: "Ambil kartu Dana Umum absurd khas Indonesia!" },
     { id: 30, name: "Sorong", type: "property", group: "Papua & Timur", color: "#3b82f6", price: 480000, rent: 225000 },
     { id: 31, name: "Pelabuhan Merak", type: "station", group: "TRANSPORT", color: "#334155", price: 260000, rent: 105000 },
     { id: 32, name: "Bogor", type: "property", group: "Jawa", color: "#a855f7", price: 170000, rent: 60000 },
     { id: 33, name: "Semarang", type: "property", group: "Jawa", color: "#a855f7", price: 190000, rent: 70000 },
-    { id: 34, name: "Kesempatan", type: "chance", group: "EVENT", color: "#38bdf8", price: 0, rent: 0, desc: "Kartu Kesempatan: bonus uang, pajak, atau maju ke depan!" },
+    { id: 34, name: "Kesempatan", type: "chance", group: "EVENT", color: "#38bdf8", price: 0, rent: 0, desc: "Kartu Kesempatan absurd: plot twist warga lokal!" },
     { id: 35, name: "Solo", type: "property", group: "Jawa", color: "#a855f7", price: 175000, rent: 62000 },
     { id: 36, name: "Pajak Daerah", type: "tax", group: "TAX", color: "#ef4444", price: 0, rent: 120000, desc: "Bayar pajak daerah sebesar Rp 120.000 ke kas." },
     { id: 37, name: "Malang", type: "property", group: "Jawa", color: "#a855f7", price: 185000, rent: 68000 },
@@ -59,16 +59,18 @@
   ];
 
   const HOUSE_COST = 100000;
-  const START_BONUS = 200000;
+  const START_BONUS = 200000; // Aturan #1: Setiap memutari START dapat 200k
+  const HOP_DELAY_MS = 500; // Aturan #2: Kecepatan loncat 0.5 detik
+  const ASSET_SELL_RATE = 0.8; // Aturan #5: Jual aset ke bank 80% dari (tanah + rumah)
 
-  // Dek Kartu Kesempatan & Dana Umum
+  // Aturan #3: Kartu Kesempatan & Dana Umum absurd kehidupan Indonesia
   const CHANCE_DECK = [
     {
       id: "c1",
       title: "KARTU KESEMPATAN",
       badge: "KESEMPATAN",
       accent: "#38bdf8",
-      text: "Promosi wisata nasional sukses! Terima bonus Rp 150.000.",
+      text: "Warkop langganan viral karena masnya hafal semua mantan! Terima endorse Rp 150.000.",
       delta: 150000,
       moveTo: null
     },
@@ -77,7 +79,7 @@
       title: "KARTU KESEMPATAN",
       badge: "KESEMPATAN",
       accent: "#f59e0b",
-      text: "Biaya perizinan & retribusi usaha! Bayar denda Rp 85.000.",
+      text: "Pak Ogah mendadak buka cabang parkir di depan gang! Bayar Rp 85.000.",
       delta: -85000,
       moveTo: null
     },
@@ -86,7 +88,7 @@
       title: "KARTU KESEMPATAN",
       badge: "KESEMPATAN",
       accent: "#10b981",
-      text: "Melaju cepat ke Stasiun Gambir! Jika melewati START, terima bonus Rp 200.000.",
+      text: "Google Maps nyuruh belok ke sawah, malah tembus Stasiun Gambir! Jika lewat START: +Rp 200.000.",
       delta: 0,
       moveTo: 5
     },
@@ -95,7 +97,7 @@
       title: "KARTU KESEMPATAN",
       badge: "KESEMPATAN",
       accent: "#ef4444",
-      text: "Pelanggaran aturan kawasan! Langsung masuk ke Penjara.",
+      text: "Ketahuan nyalain sein kiri tapi belok kanan sambil makan bakso! Masuk Penjara.",
       delta: 0,
       moveTo: 8,
       sendToJail: true
@@ -105,7 +107,7 @@
       title: "KARTU KESEMPATAN",
       badge: "KESEMPATAN",
       accent: "#a855f7",
-      text: "Kunjungan istimewa ke Raja Ampat! Jika melewati START, terima bonus Rp 200.000.",
+      text: "Menang lomba panjat pinang pakai sandal jepit swallow di Raja Ampat! Jika lewat START: +Rp 200.000.",
       delta: 0,
       moveTo: 27
     },
@@ -114,7 +116,7 @@
       title: "KARTU KESEMPATAN",
       badge: "KESEMPATAN",
       accent: "#3b82f6",
-      text: "Perjalanan dinas ke Denpasar! Jika melewati START, terima bonus Rp 200.000.",
+      text: "Dapat tiket gratis gegara bule kira kamu maskot Bali! Meluncur ke Denpasar (+Rp 200.000 jika lewat START).",
       delta: 0,
       moveTo: 39
     }
@@ -126,7 +128,7 @@
       title: "KARTU DANA UMUM",
       badge: "DANA UMUM",
       accent: "#10b981",
-      text: "Dana gotong royong warga cair! Terima Rp 120.000.",
+      text: "Sisa kuah kondangan dibungkus buat sekampung! Hemat kas Rp 120.000.",
       delta: 120000,
       moveTo: null
     },
@@ -135,7 +137,7 @@
       title: "KARTU DANA UMUM",
       badge: "DANA UMUM",
       accent: "#f43f5e",
-      text: "Iuran kebersihan & fasilitas kota! Bayar Rp 70.000.",
+      text: "Patungan beli galon aqua karena dispenser RT ngambek! Bayar Rp 70.000.",
       delta: -70000,
       moveTo: null
     },
@@ -144,7 +146,7 @@
       title: "KARTU DANA UMUM",
       badge: "DANA UMUM",
       accent: "#38bdf8",
-      text: "Kembali ke titik START untuk memulai putaran baru (+Rp 200.000).",
+      text: "Dipanggil emak buat pulang ke START sebelum magrib! Terima bonus Rp 200.000.",
       delta: START_BONUS,
       moveTo: 0
     },
@@ -153,7 +155,7 @@
       title: "KARTU DANA UMUM",
       badge: "DANA UMUM",
       accent: "#eab308",
-      text: "Pengembalian kelebihan pajak daerah! Terima Rp 95.000.",
+      text: "Uang kembalian permen dua biji akhirnya dibayar tunai! Terima Rp 95.000.",
       delta: 95000,
       moveTo: null
     },
@@ -162,7 +164,7 @@
       title: "KARTU DANA UMUM",
       badge: "DANA UMUM",
       accent: "#38bdf8",
-      text: "Bantuan sosial & fasilitas umum! Terima Rp 140.000.",
+      text: "Grup WA keluarga tiba-tiba kirim THR salah server dan kamu kebagian! Terima Rp 140.000.",
       delta: 140000,
       moveTo: null
     }
@@ -192,6 +194,14 @@
     return Math.round((base * mult) / 5000) * 5000;
   }
 
+  // Menghitung nilai jual aset ke bank (80% dari harga tanah + total biaya rumah)
+  function getAssetBankBuybackValue(tile, prop) {
+    if (!tile || !prop) return 0;
+    const landCost = Number(tile.price || 0);
+    const houseCost = Number(prop.houses || 0) * HOUSE_COST;
+    return Math.round((landCost + houseCost) * ASSET_SELL_RATE);
+  }
+
   function addLog(state, text) {
     if (!state || !Array.isArray(state.logs)) return;
     state.logs.unshift({ time: nowTime(), text });
@@ -211,7 +221,9 @@
         money: 1500000,
         position: 0,
         inJailTurns: 0,
-        bankrupt: false
+        bankrupt: false,
+        lapsCompleted: 0,
+        boughtInLap: -1 // Aturan #4: melacak putaran ke berapa pemain sudah membeli tanah
       });
     }
 
@@ -347,6 +359,7 @@
       if (typeof card.moveTo === "number") {
         const oldPos = player.position;
         if (!card.sendToJail && card.moveTo < oldPos) {
+          player.lapsCompleted = (player.lapsCompleted || 0) + 1;
           player.money += START_BONUS;
           extraLog = ` (Melewati START: +${formatRupiah(START_BONUS)})`;
         }
@@ -423,6 +436,8 @@
       return;
     }
 
+    const currentLap = Number(player.lapsCompleted || 0);
+    const alreadyBoughtThisLap = Number(player.boughtInLap ?? -1) === currentLap;
     const msg = `${player.name} tiba di ${tile.name}.`;
     state.lastCardMessage = msg;
     state.tilePopup = {
@@ -430,8 +445,12 @@
       category: tile.type === "station" ? "KARTU TRANSPORTASI" : "KARTU TEMPAT",
       accent: tile.color,
       title: tile.name.toUpperCase(),
-      subtitle: `Kawasan ${tile.group} • Belum Ada Pemilik`,
-      description: `Tempat tersedia untuk dibeli atau dilewati. Sewa dasar: ${formatRupiah(tile.rent)}.`,
+      subtitle: alreadyBoughtThisLap
+        ? `Kuota beli putaran #${currentLap + 1} sudah terpakai`
+        : `Kawasan ${tile.group} • Belum Ada Pemilik`,
+      description: alreadyBoughtThisLap
+        ? `Anda sudah membeli tanah di putaran ini. Sewa dasar: ${formatRupiah(tile.rent)}.`
+        : `Tempat tersedia untuk dibeli atau dilewati. Sewa dasar: ${formatRupiah(tile.rent)}.`,
       amountText: `HARGA ${formatRupiah(tile.price)}`,
       amountTone: "neutral"
     };
@@ -459,6 +478,9 @@
 
     const nextPos = (player.position + 1) % TILES.length;
     const crossedStartNow = nextPos === 0;
+    if (crossedStartNow) {
+      player.lapsCompleted = (player.lapsCompleted || 0) + 1;
+    }
     player.position = nextPos;
     state.hoppingPlayerId = player.id;
 
@@ -475,7 +497,7 @@
         onSync,
         onToast
       );
-    }, 1000);
+    }, HOP_DELAY_MS);
   }
 
   // Memproses aksi permainan yang dikirim dari Pad HP
@@ -557,13 +579,36 @@
       if (!tile || (tile.type !== "property" && tile.type !== "station")) {
         return { changed: false, asyncRolling: false };
       }
+
+      // Aturan #4: Beli tanah hanya ketika pemilik berada di tanah tersebut
+      if (typeof action.tileId === "number" && Number(action.tileId) !== tile.id) {
+        const msg = `Beli tanah hanya bisa dilakukan saat berada di petak ${tile.name}.`;
+        return {
+          changed: false,
+          asyncRolling: false,
+          toast: { message: msg, type: "warn" }
+        };
+      }
+
+      // Aturan #4: Beli tanah cuma satu kesempatan di satu putaran
+      const currentLap = Number(player.lapsCompleted || 0);
+      if (Number(player.boughtInLap ?? -1) === currentLap) {
+        const msg = `${player.name} sudah memakai kesempatan beli tanah di putaran #${currentLap + 1}.`;
+        return {
+          changed: false,
+          asyncRolling: false,
+          toast: { message: msg, type: "warn" }
+        };
+      }
+
       if (state.ownership[tile.id] || player.money < tile.price) {
         return { changed: false, asyncRolling: false };
       }
 
       player.money -= tile.price;
+      player.boughtInLap = currentLap;
       state.ownership[tile.id] = { ownerId: player.id, houses: 0 };
-      const msg = `${player.name} membeli ${tile.name} seharga ${formatRupiah(tile.price)}.`;
+      const msg = `${player.name} membeli ${tile.name} seharga ${formatRupiah(tile.price)} (Putaran #${currentLap + 1}).`;
       state.lastCardMessage = msg;
       state.tilePopup = {
         id: Date.now() + Math.random(),
@@ -616,6 +661,42 @@
         asyncRolling: false,
         selectedTileId: tId,
         toast: { message: msg, type: "success" }
+      };
+    }
+
+    // Aturan #5: Jual aset ke bank dengan nilai 80% dari dana tanah + rumah
+    if (action.type === "SELL_ASSET") {
+      if (state.isMoving || state.isRolling) return { changed: false, asyncRolling: false };
+      const tId = Number(action.tileId);
+      const tile = TILES[tId];
+      const prop = state.ownership[tId];
+      if (!tile || !prop || prop.ownerId !== player.id) {
+        return { changed: false, asyncRolling: false };
+      }
+
+      const refund = getAssetBankBuybackValue(tile, prop);
+      const houseCount = Number(prop.houses || 0);
+      delete state.ownership[tId];
+      player.money += refund;
+
+      const msg = `${player.name} menjual aset ${tile.name} (${houseCount} rumah) ke bank seharga ${formatRupiah(refund)} (80%).`;
+      state.lastCardMessage = msg;
+      state.tilePopup = {
+        id: Date.now() + Math.random(),
+        category: "JUAL ASET KE BANK (80%)",
+        accent: "#f59e0b",
+        title: tile.name.toUpperCase(),
+        subtitle: `Dijual oleh ${player.name} • ${houseCount} Rumah`,
+        description: `Bank membeli kembali tanah beserta ${houseCount} rumah dengan nilai 80% dari total modal.`,
+        amountText: `+${formatRupiah(refund)}`,
+        amountTone: "positive"
+      };
+      addLog(state, msg);
+      return {
+        changed: true,
+        asyncRolling: false,
+        selectedTileId: tId,
+        toast: { message: msg, type: "warn" }
       };
     }
 
@@ -754,8 +835,11 @@
     PLAYER_COLORS,
     HOUSE_COST,
     START_BONUS,
+    HOP_DELAY_MS,
+    ASSET_SELL_RATE,
     formatRupiah,
     getTileRent,
+    getAssetBankBuybackValue,
     addLog,
     createGameState,
     handlePadGameAction,
