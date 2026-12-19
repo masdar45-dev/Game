@@ -11,6 +11,7 @@ const { WebSocketServer } = require("ws");
 const PORT = process.env.PORT || 8080;
 const VOICE_MAX_DURATION_MS = 5000;
 const VOICE_LOCK_SAFETY_MS = 8500;
+const SUPPORTED_GAMES = new Set(["monopoli", "ludo"]);
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -24,7 +25,13 @@ const MIME_TYPES = {
 
 const rooms = new Map();
 
-function createLobbyState(roomCode) {
+function normalizeGameType(gameType) {
+  const key = String(gameType || "monopoli").toLowerCase().trim();
+  return SUPPORTED_GAMES.has(key) ? key : "monopoli";
+}
+
+function createLobbyState(roomCode, gameType = "monopoli") {
+  const activeGame = normalizeGameType(gameType);
   const colors = [
     { name: "HP 1 (Merah)", badge: "HP 1", colorHex: "#f43f5e" },
     { name: "HP 2 (Biru)", badge: "HP 2", colorHex: "#0ea5e9" },
@@ -48,17 +55,55 @@ function createLobbyState(roomCode) {
 
   return {
     roomCode,
+    gameType: activeGame,
     started: false,
     turnNumber: 1,
     currentPlayerIndex: 0,
     dice: [1, 1],
     isRolling: false,
     hasRolledThisTurn: false,
-    lastCardMessage: `Room ${roomCode} aktif. Hubungkan Pad HP lalu tekan MULAI GAME.`,
+    lastCardMessage: `Room ${roomCode} (${activeGame.toUpperCase()}) aktif. Hubungkan Pad HP lalu tekan MULAI GAME.`,
     ownership: {},
     players,
-    logs: [{ time: new Date().toTimeString().slice(0, 5), text: `Room ${roomCode} dibuat. Menunggu Pad terhubung & Mulai Game.` }]
+    logs: [{ time: new Date().toTimeString().slice(0, 5), text: `Room ${roomCode} siap untuk ${activeGame.toUpperCase()}.` }]
   };
+}
+
+function getOrCreateRoom(roomCode, gameType = "monopoli") {
+  const code = String(roomCode || "NUSA88").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10) || "NUSA88";
+  if (!rooms.has(code)) {
+    const initialGame = normalizeGameType(gameType);
+    rooms.set(code, {
+      clients: new Set(),
+      connectedSlots: new Set(),
+      dashboardCount: 0,
+      gameType: initialGame,
+      lastState: createLobbyState(code, initialGame),
+      voiceLock: null,
+      cleanupTimer: null
+    });
+  }
+  const room = rooms.get(code);
+  if (room.cleanupTimer) {
+    clearTimeout(room.cleanupTimer);
+    room.cleanupTimer = null;
+  }
+  return { code, room };
+}
+
+function scheduleRoomCleanupIfEmpty(roomCode) {
+  const entry = rooms.get(roomCode);
+  if (!entry) return;
+  if (entry.clients.size > 0) return;
+
+  if (entry.cleanupTimer) clearTimeout(entry.cleanupTimer);
+  entry.cleanupTimer = setTimeout(() => {
+    const latest = rooms.get(roomCode);
+    if (latest && latest.clients.size === 0) {
+      if (latest.voiceLock && latest.voiceLock.timer) clearTimeout(latest.voiceLock.timer);
+      rooms.delete(roomCode);
+    }
+  }, 15 * 60 * 1000);
 }
 
 function getOrCreateRoom(roomCode) {
@@ -150,7 +195,11 @@ const server = http.createServer((req, res) => {
   if (pathname === "/") {
     pathname = "/dashboard.html";
   } else if (pathname === "/pad") {
-    pathname = "/pad.html";
+    pathname = "/pads/monopoli.html";
+  } else if (pathname === "/pad/monopoli") {
+    pathname = "/pads/monopoli.html";
+  } else if (pathname === "/pad/ludo") {
+    pathname = "/pads/ludo.html";
   } else if (pathname === "/dashboard") {
     pathname = "/dashboard.html";
   }
@@ -166,7 +215,7 @@ const server = http.createServer((req, res) => {
       fs.createReadStream(filePath).pipe(res);
     } else {
       res.writeHead(404, { "Content-Type": "application/json; charset=utf-8" });
-      res.end(JSON.stringify({ status: "ok", message: "Gunakan /dashboard.html atau /pad.html" }));
+      res.end(JSON.stringify({ status: "ok", message: "Gunakan /dashboard.html, /pads/monopoli.html, atau /pads/ludo.html" }));
     }
   });
 });
@@ -192,9 +241,10 @@ wss.on("connection", (ws) => {
           releaseVoiceLockIfOwner(oldRoomCode, ws, "switch_room");
           oldRoom.clients.delete(ws);
           recomputeConnectedSlots(oldRoom);
+          scheduleRoomCleanupIfEmpty(oldRoomCode);
         }
 
-        const { code, room } = getOrCreateRoom(payload.roomCode);
+        const { code, room } = getOrCreateRoom(payload.roomCode, payload.gameType);
         ws.meta.roomCode = code;
         ws.meta.role = payload.role || "client";
         ws.meta.slotIndex = typeof payload.slotIndex === "number" ? payload.slotIndex : null;
@@ -216,6 +266,7 @@ wss.on("connection", (ws) => {
           ws.send(JSON.stringify({
             event: "STATE_SYNC",
             roomCode: code,
+            gameType: room.gameType,
             state: room.lastState,
             voiceLock: lockInfo,
             connectedPlayersCount: count,
@@ -228,6 +279,7 @@ wss.on("connection", (ws) => {
         broadcastToRoom(code, {
           event: "JOIN_ROOM",
           roomCode: code,
+          gameType: room.gameType,
           role: ws.meta.role,
           slotIndex: ws.meta.slotIndex,
           state: room.lastState,
@@ -236,61 +288,23 @@ wss.on("connection", (ws) => {
         return;
       }
 
-      const { code, room } = getOrCreateRoom(payload.roomCode || ws.meta.roomCode);
+      const { code, room } = getOrCreateRoom(payload.roomCode || ws.meta.roomCode, payload.gameType);
       ws.meta.roomCode = code;
       room.clients.add(ws);
       recomputeConnectedSlots(room);
 
-      // Floor Control: Request Mic (maksimal 1 pembicara aktif)
-      if (payload.event === "VOICE_REQUEST") {
-        const slotIndex = typeof payload.slotIndex === "number" ? payload.slotIndex : (ws.meta.slotIndex ?? 0);
-        const speakerName = String(payload.speakerName || `HP ${slotIndex + 1}`).slice(0, 24);
-
-        if (room.voiceLock && room.voiceLock.socket !== ws && room.voiceLock.socket.readyState === 1) {
-          if (ws.readyState === 1) {
-            ws.send(JSON.stringify({
-              event: "VOICE_BUSY",
-              roomCode: code,
-              speakerSlot: room.voiceLock.slotIndex,
-              speakerName: room.voiceLock.speakerName,
-              toast: {
-                message: `Mic sedang dipakai ${room.voiceLock.speakerName}.`,
-                type: "warn"
-              }
-            }));
-          }
-          return;
-        }
-
-        if (room.voiceLock && room.voiceLock.timer) {
-          clearTimeout(room.voiceLock.timer);
-        }
-
-        const expiresAt = Date.now() + VOICE_LOCK_SAFETY_MS;
-        const timer = setTimeout(() => {
-          clearVoiceLock(code, "timeout");
-        }, VOICE_LOCK_SAFETY_MS);
-
-        room.voiceLock = {
-          socket: ws,
-          slotIndex,
-          speakerName,
-          expiresAt,
-          timer
-        };
-
+      // Ganti game aktif per room dari Dashboard (memisahkan state antar game)
+      if (payload.event === "SET_GAME") {
+        const nextGame = normalizeGameType(payload.gameType);
+        room.gameType = nextGame;
+        room.lastState = payload.state || createLobbyState(code, nextGame);
+        clearVoiceLock(code, "game_changed");
         broadcastToRoom(code, {
-          event: "VOICE_LOCKED",
+          event: "GAME_CHANGED",
           roomCode: code,
-          speakerSlot: slotIndex,
-          speakerName,
-          expiresAt,
-          voiceLock: {
-            locked: true,
-            slotIndex,
-            speakerName,
-            expiresAt
-          }
+          gameType: nextGame,
+          state: room.lastState,
+          toast: { message: `Game room diubah ke ${nextGame.toUpperCase()}.`, type: "info" }
         });
         return;
       }
@@ -329,10 +343,14 @@ wss.on("connection", (ws) => {
       }
 
       if (payload.event === "STATE_SYNC" && payload.state) {
+        if (payload.state.gameType) {
+          room.gameType = normalizeGameType(payload.state.gameType);
+        }
         room.lastState = payload.state;
         broadcastToRoom(code, {
           event: "STATE_SYNC",
           roomCode: code,
+          gameType: room.gameType,
           state: payload.state,
           toast: payload.toast || null
         }, ws);
@@ -343,6 +361,7 @@ wss.on("connection", (ws) => {
         broadcastToRoom(code, {
           event: "GAME_ACTION",
           roomCode: code,
+          gameType: room.gameType,
           action: payload.action,
           state: room.lastState
         }, null);
@@ -358,6 +377,7 @@ wss.on("connection", (ws) => {
       releaseVoiceLockIfOwner(ws.meta.roomCode, ws, "disconnect");
       entry.clients.delete(ws);
       recomputeConnectedSlots(entry);
+      scheduleRoomCleanupIfEmpty(ws.meta.roomCode);
     }
   });
 });
