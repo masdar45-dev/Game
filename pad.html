@@ -1,0 +1,858 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Pad HP — Monopoli Nusantara</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/game.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: { extend: { fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] } } }
+    }
+  </script>
+  <style>
+    body { font-family: 'Inter', system-ui, sans-serif; background-color: #020617; color: #f8fafc; touch-action: manipulation; }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 9999px; }
+
+    .pad-board-grid {
+      display: grid;
+      grid-template-columns: 1.35fr repeat(9, 1fr) 1.35fr;
+      grid-template-rows: 1.35fr repeat(9, 1fr) 1.35fr;
+      aspect-ratio: 1 / 1;
+      width: 100%;
+      max-width: 440px;
+      margin: 0 auto;
+      background: #cfe8d5;
+      border: 3px solid #78350f;
+      border-radius: 14px;
+      position: relative;
+      user-select: none;
+    }
+    .pad-board-grid .board-center {
+      grid-column: 2 / 11;
+      grid-row: 2 / 11;
+      background: radial-gradient(circle at top, rgba(254, 243, 199, 0.9) 0%, rgba(244, 251, 246, 0.97) 60%, #dcf2e3 100%);
+      border: 1.5px solid #92400e;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.4rem;
+      overflow: hidden;
+    }
+    .pad-board-grid .tile-cell {
+      border: 0.5px solid #475569;
+      background: #ffffff;
+      color: #0f172a;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+    }
+    @keyframes padTokenHop {
+      0%, 100% { transform: translateY(0) scale(1); }
+      50% { transform: translateY(-6px) scale(1.2); }
+    }
+    .pad-board-grid .token-hop {
+      animation: padTokenHop 0.5s ease-in-out infinite;
+    }
+
+    /* Perkecil teks & badge papan mini di Pad HP agar tidak melewati kotak petak */
+    .pad-board-grid .tile-cell {
+      border-width: 1px;
+    }
+    .pad-board-grid .tile-cell > div:nth-child(1) {
+      height: 7px !important;
+    }
+    .pad-board-grid .tile-cell > div:nth-child(1) span {
+      font-size: 5px !important;
+    }
+    .pad-board-grid .tile-cell > div:nth-child(2) {
+      padding: 0 1px !important;
+      line-height: 1 !important;
+    }
+    .pad-board-grid .tile-cell > div:nth-child(2) span:first-child {
+      font-size: 6px !important;
+      margin-bottom: 0 !important;
+    }
+    .pad-board-grid .tile-cell > div:nth-child(2) span:nth-child(2) {
+      font-size: 5.5px !important;
+      line-height: 1.05 !important;
+      -webkit-line-clamp: 1 !important;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .pad-board-grid .tile-cell > div:nth-child(2) span:nth-child(3) {
+      font-size: 5px !important;
+      margin-top: 0 !important;
+    }
+    .pad-board-grid .tile-cell > div:nth-child(3) {
+      height: 6px !important;
+    }
+    .pad-board-grid .tile-cell .owner-badge {
+      position: absolute;
+      top: 7px;
+      right: 1px;
+      z-index: 15;
+      font-size: 5.5px;
+      font-weight: 900;
+      line-height: 1;
+      padding: 1px 2px;
+      border-radius: 3px;
+      color: #ffffff;
+      border: 0.5px solid rgba(255, 255, 255, 0.85);
+      pointer-events: none;
+    }
+    .pad-board-grid .board-center {
+      padding: 0.25rem !important;
+    }
+    .pad-board-grid .board-center > div:first-child {
+      font-size: 7px !important;
+      gap: 2px;
+    }
+    .pad-board-grid .board-center > div:first-child span {
+      font-size: 6.5px !important;
+      padding: 1px 4px !important;
+    }
+    .pad-board-grid .board-center > div:nth-child(2) > div:first-child {
+      font-size: 8px !important;
+      margin-bottom: 2px !important;
+    }
+    .pad-board-grid .board-center > div:nth-child(2) > div:nth-child(2) > div {
+      width: 24px !important;
+      height: 24px !important;
+      font-size: 12px !important;
+      border-radius: 6px !important;
+    }
+    .pad-board-grid .board-center p {
+      font-size: 6.5px !important;
+      line-height: 1.15 !important;
+      padding: 2px 4px !important;
+      margin-top: 4px !important;
+    }
+    .pad-board-grid .board-center > div:last-child {
+      font-size: 6px !important;
+      line-height: 1.1 !important;
+    }
+  </style>
+</head>
+<body class="min-h-dvh w-full flex flex-col bg-slate-950 text-slate-100 select-none">
+
+  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 w-[92%] max-w-md pointer-events-none"></div>
+
+  <header class="w-full px-3 sm:px-4 py-3 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between gap-2">
+    <div class="flex items-center gap-2 min-w-0">
+      <span id="ws-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0"></span>
+      <span class="font-extrabold text-sm sm:text-base tracking-tight text-white truncate">PAD MONOPOLI</span>
+      <span id="ws-status-text" class="text-[11px] text-slate-400 hidden sm:inline">Belum Terhubung</span>
+    </div>
+
+    <div class="flex items-center gap-1.5 sm:gap-2">
+      <input id="room-input" type="text" value="NUSA88" maxlength="10" oninput="handleRoomInput(this.value)" onkeydown="if(event.key==='Enter'){ connectToRoom(); }" class="w-20 sm:w-24 px-2 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-mono font-bold text-amber-300 uppercase text-center focus:outline-none focus:border-emerald-400" />
+      <button id="btn-connect-room" type="button" onclick="connectToRoom()" class="px-2.5 sm:px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-xs font-black text-slate-950 transition">Hubungkan</button>
+      <button id="btn-fullscreen" type="button" onclick="toggleFullscreen()" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-bold text-slate-100 border border-slate-700 transition">⛶</button>
+    </div>
+  </header>
+
+  <main class="flex-1 w-full max-w-xl mx-auto p-3 sm:p-4 flex flex-col justify-between gap-3.5">
+    <section id="pad-board-section" class="bg-slate-900/80 border border-amber-800/40 rounded-2xl p-2.5 shadow-lg">
+      <div class="flex items-center justify-between mb-1.5 px-1">
+        <span class="text-[10px] font-black uppercase tracking-wider text-amber-300">Papan Online (Mode Jarak Jauh)</span>
+        <span id="pad-board-round" class="text-[10px] font-bold text-slate-400">RONDE #1</span>
+      </div>
+      <div id="pad-board-grid" class="pad-board-grid"></div>
+    </section>
+
+    <!-- Tombol Lempar Dadu & Akhiri Giliran -->
+    <section class="grid grid-cols-2 gap-2.5">
+      <button id="btn-roll" type="button" onclick="sendAction('ROLL_DICE')" class="py-4 px-4 rounded-2xl font-black text-sm sm:text-base tracking-wide bg-gradient-to-r from-emerald-400 to-teal-500 hover:from-emerald-300 hover:to-teal-400 disabled:opacity-35 disabled:cursor-not-allowed text-slate-950 shadow-xl active:scale-[0.98] transition flex items-center justify-center gap-2">
+        <span class="text-xl">🎲</span><span>LEMPAR DADU</span>
+      </button>
+      <button id="btn-end-turn" type="button" onclick="sendAction('END_TURN')" class="py-4 px-4 rounded-2xl font-extrabold text-sm sm:text-base bg-slate-800 hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed text-white border border-slate-600 active:scale-[0.98] transition flex items-center justify-center gap-2">
+        <span>⏭️</span><span>AKHIRI GILIRAN</span>
+      </button>
+    </section>
+
+    <!-- Walkie-Talkie PTT (Max 5 Detik, Auto-Mute Pemain Lain) -->
+    <section class="bg-slate-900/90 border border-cyan-700/40 rounded-2xl p-3 flex items-center justify-between gap-3">
+      <div class="min-w-0">
+        <div class="flex items-center gap-2">
+          <span class="text-[11px] font-black uppercase tracking-wider text-cyan-300">Radio PTT (Max 5s)</span>
+          <span id="ptt-timer-badge" class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">Siap</span>
+        </div>
+        <p id="ptt-status-text" class="text-[11px] text-slate-400 truncate mt-0.5">Tahan tombol mic untuk memanggil giliran.</p>
+      </div>
+
+      <button
+        id="btn-ptt"
+        type="button"
+        onpointerdown="startPtt(event)"
+        onpointerup="stopPtt()"
+        onpointercancel="stopPtt()"
+        onpointerleave="if (isRecordingPtt) stopPtt();"
+        class="px-4 py-3 rounded-xl font-black text-xs bg-cyan-400 hover:bg-cyan-300 disabled:opacity-35 disabled:cursor-not-allowed text-slate-950 active:scale-95 transition shrink-0 flex items-center gap-1.5"
+      >
+        <span>🎙️</span><span id="btn-ptt-label">TAHAN MIC</span>
+      </button>
+    </section>
+
+    <!-- Pilihan Slot HP 1-4 -->
+    <section class="bg-slate-900/80 border border-slate-800 rounded-2xl p-3">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Pilih Slot HP (1–4 Pemain)</span>
+        <span id="active-turn-indicator" class="text-[11px] font-bold text-emerald-400">Giliran: -</span>
+      </div>
+      <div id="slot-buttons" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+    </section>
+
+    <section id="start-gate-card" class="bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950/50 border border-emerald-500/30 rounded-2xl p-4 space-y-3 shadow-lg">
+      <div class="flex items-center justify-between">
+        <span class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">Tahap 3: Mulai Game</span>
+        <span id="lobby-count-badge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300">0/4 HP Terhubung</span>
+      </div>
+      <p id="start-gate-desc" class="text-xs text-slate-300 leading-relaxed">Hubungkan Pad ke room Dashboard terlebih dahulu. Setelah minimal 2–4 pemain terhubung, tekan tombol <strong>MULAI GAME</strong> untuk membuka permainan.</p>
+      <div class="flex items-center gap-2">
+        <label for="player-count-select" class="text-xs font-semibold text-slate-300 shrink-0">Jumlah Pemain:</label>
+        <select id="player-count-select" class="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white focus:outline-none focus:border-emerald-400">
+          <option value="2">2 Pemain</option>
+          <option value="3">3 Pemain</option>
+          <option value="4" selected>4 Pemain</option>
+        </select>
+        <button id="btn-start-game" type="button" onclick="handleStartGame()" disabled class="px-5 py-2.5 rounded-xl text-xs font-black bg-amber-400 hover:bg-amber-300 disabled:opacity-35 disabled:cursor-not-allowed text-slate-950 shadow-lg active:scale-95 transition shrink-0">▶ MULAI GAME</button>
+      </div>
+    </section>
+
+    <section id="player-info-card" class="bg-gradient-to-br from-slate-900 to-slate-900/70 border border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-3 shadow-lg"></section>
+
+    <section id="context-box" class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 min-h-[72px] flex items-center justify-between gap-3"></section>
+
+    <section class="bg-slate-900/80 border border-slate-800 rounded-2xl p-3.5 flex-1 flex flex-col min-h-[150px]">
+      <div class="flex items-center justify-between mb-2">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">Properti, Bangun & Jual (80%)</h2>
+        <span class="text-[11px] text-slate-400">Rumah 100k • Hotel 200k</span>
+      </div>
+      <div id="owned-properties-list" class="flex-1 overflow-y-auto space-y-2 pr-1"></div>
+    </section>
+  </main>
+
+  <script>
+    const DEFAULT_SLOTS = [
+      { id: 0, name: "HP 1 (Merah)", colorHex: "#f43f5e", badge: "HP 1" },
+      { id: 1, name: "HP 2 (Biru)", colorHex: "#0ea5e9", badge: "HP 2" },
+      { id: 2, name: "HP 3 (Emas)", colorHex: "#f59e0b", badge: "HP 3" },
+      { id: 3, name: "HP 4 (Hijau)", colorHex: "#10b981", badge: "HP 4" }
+    ];
+
+    const Game = window.MonopolyGame || {
+      TILES: [{ id: 0, name: "START", type: "start", group: "START", color: "#10b981", price: 0, rent: 0, desc: "" }],
+      PLAYER_COLORS: DEFAULT_SLOTS,
+      HOUSE_COST: 100000,
+      HOTEL_COST: 200000,
+      formatRupiah: (n) => "Rp " + Number(n || 0).toLocaleString("id-ID"),
+      getTileRent: (t) => (t && t.rent) || 0,
+      getAssetBankBuybackValue: (t) => Math.round(((t && t.price) || 0) * 0.8),
+      formatBuildingLabel: () => "0 Rumah",
+      createGameState: (count, names, roomCode, started) => ({
+        roomCode,
+        started: Boolean(started),
+        turnNumber: 1,
+        currentPlayerIndex: 0,
+        dice: [1, 1],
+        isRolling: false,
+        isMoving: false,
+        hasRolledThisTurn: false,
+        lastCardMessage: "Menunggu koneksi...",
+        ownership: {},
+        players: (names || []).slice(0, count).map((name, i) => ({
+          id: i,
+          name,
+          badge: `HP ${i + 1}`,
+          colorHex: DEFAULT_SLOTS[i]?.colorHex || "#10b981",
+          money: 1500000,
+          position: 0,
+          bankrupt: false,
+          lapsCompleted: 0,
+          boughtInLap: -1,
+          builtInLap: -1
+        })),
+        logs: []
+      }),
+      renderBoardToGrid: () => {}
+    };
+
+    const PTT_MAX_MS = 5000;
+    const urlParams = new URLSearchParams(window.location.search);
+    let roomCode = (urlParams.get("room") || "NUSA88").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10) || "NUSA88";
+    let selectedSlot = Math.max(0, Math.min(3, Number(urlParams.get("slot") || 0)));
+    let gameState = null;
+    let connectedPlayersCount = 0;
+    let ws = null;
+    let reconnectTimer = null;
+    let isConnected = false;
+
+    // State PTT (Push-to-Talk)
+    let voiceLock = null;
+    let isRequestingPtt = false;
+    let isRecordingPtt = false;
+    let mediaRecorder = null;
+    let micStream = null;
+    let audioChunks = [];
+    let pttStartTime = 0;
+    let pttMaxTimer = null;
+    let pttCountdownInterval = null;
+    let activeAudioEl = null;
+
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+      else document.exitFullscreen().catch(() => {});
+    }
+
+    document.addEventListener("fullscreenchange", () => {
+      const btn = document.getElementById("btn-fullscreen");
+      if (btn) btn.textContent = document.fullscreenElement ? "✕" : "⛶";
+    });
+
+    function showToast(msg, type = "info") {
+      const wrap = document.getElementById("toast-container");
+      if (!wrap) return;
+      const el = document.createElement("div");
+      const map = {
+        info: "bg-slate-900 border-slate-700 text-slate-100",
+        success: "bg-emerald-950 border-emerald-500/60 text-emerald-200",
+        warn: "bg-amber-950 border-amber-500/60 text-amber-200",
+        danger: "bg-rose-950 border-rose-500/60 text-rose-200"
+      };
+      el.className = `px-4 py-2.5 rounded-2xl border shadow-xl text-xs font-bold ${map[type] || map.info}`;
+      el.textContent = msg;
+      wrap.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = "0";
+        setTimeout(() => el.remove(), 250);
+      }, 2400);
+    }
+
+    function getWsEndpoint() {
+      const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+      return `${protocol}//${window.location.host}`;
+    }
+
+    function cleanupMicStream() {
+      if (pttMaxTimer) { clearTimeout(pttMaxTimer); pttMaxTimer = null; }
+      if (pttCountdownInterval) { clearInterval(pttCountdownInterval); pttCountdownInterval = null; }
+      if (micStream) {
+        micStream.getTracks().forEach((t) => t.stop());
+        micStream = null;
+      }
+      mediaRecorder = null;
+      isRecordingPtt = false;
+      isRequestingPtt = false;
+    }
+
+    function renderPttUi() {
+      const btn = document.getElementById("btn-ptt");
+      const label = document.getElementById("btn-ptt-label");
+      const badge = document.getElementById("ptt-timer-badge");
+      const status = document.getElementById("ptt-status-text");
+      if (!btn || !label || !badge || !status) return;
+
+      const lockedByOther = Boolean(voiceLock && voiceLock.locked && voiceLock.slotIndex !== selectedSlot);
+
+      if (isRecordingPtt) {
+        const elapsed = Math.min(PTT_MAX_MS, Date.now() - pttStartTime);
+        const leftSec = Math.max(0, ((PTT_MAX_MS - elapsed) / 1000)).toFixed(1);
+        btn.disabled = false;
+        btn.className = "px-4 py-3 rounded-xl font-black text-xs bg-rose-500 text-white active:scale-95 transition shrink-0 flex items-center gap-1.5 animate-pulse";
+        label.textContent = "LEPAS KIRIM";
+        badge.textContent = `${leftSec}s`;
+        badge.className = "text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300";
+        status.textContent = "Merekam suara (mic pemain lain mati)...";
+        return;
+      }
+
+      if (lockedByOther) {
+        btn.disabled = true;
+        btn.className = "px-4 py-3 rounded-xl font-black text-xs bg-slate-800 text-slate-400 border border-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition shrink-0 flex items-center gap-1.5";
+        label.textContent = "MIC MATI";
+        badge.textContent = "TERKUNCI";
+        badge.className = "text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300";
+        status.textContent = `${voiceLock.speakerName} sedang berbicara...`;
+        return;
+      }
+
+      btn.disabled = !isConnected || isRequestingPtt;
+      btn.className = "px-4 py-3 rounded-xl font-black text-xs bg-cyan-400 hover:bg-cyan-300 disabled:opacity-35 disabled:cursor-not-allowed text-slate-950 active:scale-95 transition shrink-0 flex items-center gap-1.5";
+      label.textContent = isRequestingPtt ? "MEMINTA..." : "TAHAN MIC";
+      badge.textContent = "MAX 5s";
+      badge.className = "text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-slate-800 text-cyan-300";
+      status.textContent = "Tahan tombol mic untuk memanggil giliran.";
+    }
+
+    async function beginRecordingAfterLock() {
+      if (!isRequestingPtt) return;
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error("Browser tidak mendukung mikrofon (pastikan HTTPS).");
+        }
+        micStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+        });
+
+        const mimeCandidates = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
+        const chosenMime = mimeCandidates.find((m) => typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(m)) || "";
+        mediaRecorder = chosenMime ? new MediaRecorder(micStream, { mimeType: chosenMime }) : new MediaRecorder(micStream);
+        audioChunks = [];
+
+        mediaRecorder.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) audioChunks.push(ev.data);
+        };
+
+        mediaRecorder.onstop = () => {
+          const durationMs = Math.max(250, Math.min(PTT_MAX_MS, Date.now() - pttStartTime));
+          const blob = new Blob(audioChunks, { type: mediaRecorder?.mimeType || "audio/webm" });
+          cleanupMicStream();
+          renderPttUi();
+
+          if (blob.size < 200 || !ws || ws.readyState !== WebSocket.OPEN) {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({ event: "VOICE_RELEASE", roomCode, slotIndex: selectedSlot }));
+            }
+            return;
+          }
+
+          const reader = new FileReader();
+          reader.onloadend = () => {
+            const base64 = String(reader.result || "").split(",")[1] || "";
+            if (!base64 || !ws || ws.readyState !== WebSocket.OPEN) return;
+            ws.send(JSON.stringify({
+              event: "VOICE_CLIP",
+              roomCode,
+              slotIndex: selectedSlot,
+              speakerName: DEFAULT_SLOTS[selectedSlot]?.name || `HP ${selectedSlot + 1}`,
+              durationMs,
+              mimeType: blob.type || "audio/webm",
+              audioData: base64
+            }));
+            showToast("Suara terkirim ke semua Pad & Dashboard.", "success");
+          };
+          reader.readAsDataURL(blob);
+        };
+
+        pttStartTime = Date.now();
+        isRecordingPtt = true;
+        isRequestingPtt = false;
+        mediaRecorder.start();
+        renderPttUi();
+
+        pttCountdownInterval = setInterval(renderPttUi, 100);
+        pttMaxTimer = setTimeout(() => {
+          if (isRecordingPtt) stopPtt();
+        }, PTT_MAX_MS);
+      } catch (err) {
+        cleanupMicStream();
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ event: "VOICE_RELEASE", roomCode, slotIndex: selectedSlot }));
+        }
+        renderPttUi();
+        showToast(err.message || "Gagal mengakses mikrofon.", "danger");
+      }
+    }
+
+    function startPtt(event) {
+      if (event) event.preventDefault();
+      if (!isConnected || !ws || ws.readyState !== WebSocket.OPEN) {
+        showToast("Hubungkan Pad ke room dulu.", "warn");
+        return;
+      }
+      if (voiceLock && voiceLock.locked && voiceLock.slotIndex !== selectedSlot) {
+        showToast(`Mic sedang dipakai ${voiceLock.speakerName}.`, "warn");
+        return;
+      }
+      if (isRecordingPtt || isRequestingPtt) return;
+
+      isRequestingPtt = true;
+      renderPttUi();
+      ws.send(JSON.stringify({
+        event: "VOICE_REQUEST",
+        roomCode,
+        slotIndex: selectedSlot,
+        speakerName: DEFAULT_SLOTS[selectedSlot]?.name || `HP ${selectedSlot + 1}`
+      }));
+    }
+
+    function stopPtt() {
+      if (isRequestingPtt && !isRecordingPtt) {
+        isRequestingPtt = false;
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ event: "VOICE_RELEASE", roomCode, slotIndex: selectedSlot }));
+        }
+        renderPttUi();
+        return;
+      }
+      if (isRecordingPtt && mediaRecorder && mediaRecorder.state !== "inactive") {
+        try { mediaRecorder.stop(); } catch (e) { cleanupMicStream(); }
+      }
+    }
+
+    function playIncomingVoiceClip(msg) {
+      if (!msg || !msg.audioData) return;
+      try {
+        if (activeAudioEl) {
+          activeAudioEl.pause();
+          activeAudioEl = null;
+        }
+        const src = `data:${msg.mimeType || "audio/webm"};base64,${msg.audioData}`;
+        const audio = new Audio(src);
+        activeAudioEl = audio;
+        audio.play().catch(() => {});
+        showToast(`🎙️ ${msg.speakerName}: pesan suara`, "info");
+      } catch (e) {}
+    }
+
+    function connectRelay() {
+      if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+      if (ws) { try { ws.onclose = null; ws.close(); } catch (e) {} }
+
+      isConnected = false;
+      const dot = document.getElementById("ws-dot");
+      const statusText = document.getElementById("ws-status-text");
+      if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0";
+      if (statusText) statusText.textContent = "Menghubungkan...";
+
+      try {
+        ws = new WebSocket(getWsEndpoint());
+        ws.onopen = () => {
+          isConnected = true;
+          if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0";
+          if (statusText) statusText.textContent = "Pad Terhubung";
+          ws.send(JSON.stringify({ event: "JOIN_ROOM", roomCode, role: "pad", slotIndex: selectedSlot }));
+          renderPad();
+          renderPttUi();
+        };
+        ws.onmessage = (event) => {
+          try {
+            const msg = JSON.parse(event.data);
+            if (msg.roomCode !== roomCode) return;
+            if (typeof msg.connectedPlayersCount === "number") connectedPlayersCount = msg.connectedPlayersCount;
+            if (Array.isArray(msg.connectedSlots) && msg.connectedSlots.length > connectedPlayersCount) {
+              connectedPlayersCount = msg.connectedSlots.length;
+            }
+            if (msg.voiceLock !== undefined) voiceLock = msg.voiceLock;
+
+            if (msg.event === "VOICE_LOCKED") {
+              voiceLock = { locked: true, slotIndex: msg.speakerSlot, speakerName: msg.speakerName, expiresAt: msg.expiresAt };
+              renderPttUi();
+              if (isRequestingPtt && msg.speakerSlot === selectedSlot) {
+                beginRecordingAfterLock();
+              }
+              return;
+            }
+
+            if (msg.event === "VOICE_UNLOCKED") {
+              voiceLock = null;
+              renderPttUi();
+              return;
+            }
+
+            if (msg.event === "VOICE_BUSY") {
+              isRequestingPtt = false;
+              renderPttUi();
+              if (msg.toast) showToast(msg.toast.message, msg.toast.type || "warn");
+              return;
+            }
+
+            if (msg.event === "VOICE_CLIP") {
+              playIncomingVoiceClip(msg);
+              return;
+            }
+
+            if (msg.state) gameState = msg.state;
+            renderPad();
+            renderPttUi();
+            if (msg.toast) showToast(msg.toast.message, msg.toast.type || "info");
+          } catch (e) {}
+        };
+        ws.onclose = () => {
+          isConnected = false;
+          voiceLock = null;
+          cleanupMicStream();
+          if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0";
+          if (statusText) statusText.textContent = "Terputus";
+          renderPad();
+          renderPttUi();
+          reconnectTimer = setTimeout(connectRelay, 2200);
+        };
+        ws.onerror = () => {
+          isConnected = false;
+          renderPad();
+          renderPttUi();
+        };
+      } catch (e) {
+        isConnected = false;
+        renderPad();
+        renderPttUi();
+        reconnectTimer = setTimeout(connectRelay, 2500);
+      }
+    }
+
+    function handleRoomInput(val) {
+      const cleaned = (val || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10);
+      const inputEl = document.getElementById("room-input");
+      if (inputEl && inputEl.value !== cleaned) inputEl.value = cleaned;
+    }
+
+    function connectToRoom() {
+      const inputEl = document.getElementById("room-input");
+      const targetCode = ((inputEl ? inputEl.value : "") || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10);
+      if (!targetCode) { showToast("Masukkan kode room terlebih dahulu.", "warn"); return; }
+      roomCode = targetCode;
+      if (inputEl) inputEl.value = roomCode;
+      gameState = null;
+      connectedPlayersCount = 0;
+      voiceLock = null;
+      renderPad();
+      renderPttUi();
+      showToast(`Menghubungkan ke room ${roomCode}...`, "info");
+      connectRelay();
+    }
+
+    function handleStartGame() {
+      const selectEl = document.getElementById("player-count-select");
+      const chosenCount = Math.max(2, Math.min(4, Number(selectEl ? selectEl.value : 4) || 4));
+      if (!isConnected || !ws || ws.readyState !== WebSocket.OPEN) { showToast("Pad belum terhubung ke server.", "warn"); return; }
+      if (connectedPlayersCount < 2) { showToast("Minimal 2 pemain harus terhubung sebelum menekan Mulai Game.", "warn"); return; }
+      ws.send(JSON.stringify({
+        event: "GAME_ACTION",
+        roomCode,
+        action: { type: "START_GAME", slotIndex: selectedSlot, playerCount: Math.min(connectedPlayersCount, chosenCount) }
+      }));
+    }
+
+    function sendAction(type, payload = {}) {
+      if (!ws || ws.readyState !== WebSocket.OPEN) { showToast("Belum terhubung ke server Railway.", "warn"); connectRelay(); return; }
+      if (!gameState || !gameState.started) { showToast("Tekan tombol MULAI GAME terlebih dahulu.", "warn"); return; }
+      ws.send(JSON.stringify({ event: "GAME_ACTION", roomCode, action: { type, slotIndex: selectedSlot, ...payload } }));
+    }
+
+    function renderSlotButtons(playersList, isStarted) {
+      const slotWrap = document.getElementById("slot-buttons");
+      if (!slotWrap) return;
+
+      const palette = (Array.isArray(Game.PLAYER_COLORS) && Game.PLAYER_COLORS.length > 0) ? Game.PLAYER_COLORS : DEFAULT_SLOTS;
+      const maxSlots = isStarted ? Math.max(2, playersList.length) : 4;
+      const slotsToRender = [];
+      for (let idx = 0; idx < maxSlots; idx++) {
+        const existing = playersList[idx];
+        const fallback = palette[idx] || DEFAULT_SLOTS[idx % DEFAULT_SLOTS.length];
+        slotsToRender.push({
+          id: idx,
+          name: (existing && existing.name) || fallback.name,
+          colorHex: (existing && existing.colorHex) || fallback.hex || fallback.colorHex
+        });
+      }
+
+      slotWrap.innerHTML = "";
+      slotsToRender.forEach((p, idx) => {
+        const isSelected = idx === selectedSlot;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.onclick = () => {
+          selectedSlot = idx;
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ event: "JOIN_ROOM", roomCode, role: "pad", slotIndex: selectedSlot }));
+          }
+          renderPad();
+          renderPttUi();
+        };
+        btn.className = `py-2.5 px-3 rounded-xl text-xs font-extrabold border transition flex items-center justify-center gap-1.5 ${
+          isSelected ? "bg-white text-slate-950 border-white shadow" : "bg-slate-800/90 text-slate-300 border-slate-700"
+        }`;
+        btn.innerHTML = `<span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${p.colorHex}"></span><span class="truncate">${p.name}</span>`;
+        slotWrap.appendChild(btn);
+      });
+    }
+
+    function renderPad() {
+      const inputEl = document.getElementById("room-input");
+      if (inputEl && document.activeElement !== inputEl) inputEl.value = roomCode;
+
+      const startGate = document.getElementById("start-gate-card");
+      const startBtn = document.getElementById("btn-start-game");
+      const startDesc = document.getElementById("start-gate-desc");
+      const lobbyBadge = document.getElementById("lobby-count-badge");
+      const isStarted = Boolean(gameState && gameState.started);
+
+      if (startGate) startGate.classList.toggle("hidden", isStarted);
+      if (lobbyBadge) lobbyBadge.textContent = `${connectedPlayersCount}/4 HP Terhubung`;
+      if (startBtn) startBtn.disabled = !(isConnected && connectedPlayersCount >= 2);
+      if (startDesc) {
+        startDesc.innerHTML = !isConnected
+          ? "Ketik kode room lalu tekan <strong>Hubungkan</strong> agar Pad terhubung ke Dashboard."
+          : connectedPlayersCount < 2
+          ? `Pad terhubung ke room <strong>${roomCode}</strong>. Menunggu minimal 2 pemain terhubung (saat ini ${connectedPlayersCount} HP).`
+          : `<strong>${connectedPlayersCount} pemain terhubung!</strong> Tekan <strong>MULAI GAME</strong> untuk membuka papan dan memulai permainan.`;
+      }
+
+      const playersList = (gameState && Array.isArray(gameState.players) && gameState.players.length > 0)
+        ? gameState.players
+        : DEFAULT_SLOTS.map((c, idx) => ({ id: idx, name: c.name, colorHex: c.colorHex, money: 1500000, position: 0, bankrupt: false }));
+
+      const maxSlotIndex = isStarted ? playersList.length - 1 : 3;
+      if (selectedSlot < 0 || selectedSlot > maxSlotIndex) selectedSlot = 0;
+
+      const currentTurnPlayer = playersList[gameState ? gameState.currentPlayerIndex : 0];
+      const turnIndicatorEl = document.getElementById("active-turn-indicator");
+      if (turnIndicatorEl) {
+        turnIndicatorEl.textContent = isStarted && currentTurnPlayer ? `Giliran: ${currentTurnPlayer.name}` : "Menunggu Mulai";
+      }
+
+      renderSlotButtons(playersList, isStarted);
+
+      const player = playersList[selectedSlot] || playersList[0];
+      const isMyTurn = isStarted && gameState.currentPlayerIndex === selectedSlot && !player.bankrupt;
+      const tile = (Game.TILES && Game.TILES[player.position]) || { id: 0, name: "START", type: "start", price: 0, rent: 0 };
+
+      const infoCardEl = document.getElementById("player-info-card");
+      if (infoCardEl) {
+        infoCardEl.innerHTML = `
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="w-3.5 h-3.5 rounded-full shrink-0" style="background:${player.colorHex}"></span>
+              <h1 class="text-base font-black text-white truncate">${player.name}</h1>
+            </div>
+            <p class="text-xs text-slate-400 mt-0.5 truncate">Petak: <strong class="text-slate-200">${tile.name}</strong></p>
+          </div>
+          <div class="text-right shrink-0">
+            <div class="text-base font-black text-emerald-400">${Game.formatRupiah(player.money)}</div>
+            <span class="inline-block mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full ${!isStarted ? "bg-slate-800 text-slate-400" : player.bankrupt ? "bg-rose-500/20 text-rose-300" : isMyTurn ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40" : "bg-slate-800 text-slate-400"}">
+              ${!isStarted ? "LOBBY" : player.bankrupt ? "OUT" : isMyTurn ? "GILIRAN ANDA" : "MENUNGGU"}
+            </span>
+          </div>
+        `;
+      }
+
+      const rollBtn = document.getElementById("btn-roll");
+      const endTurnBtn = document.getElementById("btn-end-turn");
+      if (rollBtn) rollBtn.disabled = !isMyTurn || Boolean(gameState && (gameState.isRolling || gameState.hasRolledThisTurn));
+      if (endTurnBtn) endTurnBtn.disabled = !isMyTurn || Boolean(gameState && gameState.isRolling);
+
+      const boardRoundEl = document.getElementById("pad-board-round");
+      const boardGridEl = document.getElementById("pad-board-grid");
+      if (boardRoundEl) boardRoundEl.textContent = `RONDE #${(gameState && gameState.turnNumber) || 1}`;
+      if (boardGridEl && typeof Game.renderBoardToGrid === "function") {
+        try {
+          const boardState = gameState || Game.createGameState(4, DEFAULT_SLOTS.map((c) => c.name), roomCode, false);
+          Game.renderBoardToGrid(boardGridEl, boardState, player.position, null);
+          decoratePadBoardOwnership(boardGridEl, boardState);
+        } catch (err) {}
+      }
+
+      const ctxEl = document.getElementById("context-box");
+      const prop = isStarted ? gameState.ownership?.[tile.id] : null;
+      const currentLap = Number(player.lapsCompleted || 0);
+      const alreadyBoughtThisLap = Number(player.boughtInLap ?? -1) === currentLap;
+      const alreadyBuiltThisLap = Number(player.builtInLap ?? -1) === currentLap;
+      const tileType = String(tile.type || "").toLowerCase();
+      const isBuyableTile = isStarted && (tileType === "property" || tileType === "station");
+
+      if (ctxEl) {
+        if (isBuyableTile && !prop) {
+          const canBuy = isMyTurn && !alreadyBoughtThisLap && player.money >= (tile.price || 0);
+          const statusLabel = alreadyBoughtThisLap ? "Kuota Beli Putaran Ini Habis" : !isMyTurn ? `Properti Kosong • Giliran ${currentTurnPlayer ? currentTurnPlayer.name : "Lain"}` : player.money < (tile.price || 0) ? "Saldo Kurang" : "Properti Kosong";
+          const buttonLabel = alreadyBoughtThisLap ? "SUDAH BELI" : !isMyTurn ? "BELI (TUNGGU)" : "BELI";
+          ctxEl.innerHTML = `
+            <div class="min-w-0">
+              <div class="text-[11px] font-bold uppercase truncate ${alreadyBoughtThisLap ? "text-rose-300" : "text-amber-300"}">${statusLabel}</div>
+              <div class="text-sm font-extrabold text-white truncate">${tile.badgeIcon || ""} ${tile.name} • ${Game.formatRupiah(tile.price)}</div>
+            </div>
+            <button type="button" onclick="sendAction('BUY_TILE', { tileId: ${tile.id} })" ${!canBuy ? "disabled" : ""} class="px-4 py-3 rounded-xl text-xs font-black bg-amber-400 hover:bg-amber-300 disabled:opacity-35 disabled:grayscale disabled:cursor-not-allowed text-slate-950 active:scale-95 transition shrink-0">${buttonLabel}</button>
+          `;
+        } else if (isBuyableTile && prop) {
+          const owner = playersList[prop.ownerId];
+          ctxEl.innerHTML = `<div class="text-xs text-slate-300 leading-relaxed"><strong class="text-white">${tile.name}</strong> milik <strong style="color:${owner ? owner.colorHex : "#e2e8f0"}">${owner ? owner.name : "Pemain"}</strong> • Sewa ${Game.formatRupiah(Game.getTileRent(tile, prop))}</div>`;
+        } else {
+          ctxEl.innerHTML = `<div class="text-xs text-slate-300 leading-relaxed">${(gameState && gameState.lastCardMessage) || "Hubungkan ke room lalu tekan MULAI GAME untuk bermain."}</div>`;
+        }
+      }
+
+      const ownedEl = document.getElementById("owned-properties-list");
+      if (ownedEl) {
+        ownedEl.innerHTML = "";
+        const entries = isStarted ? Object.entries(gameState.ownership || {}).filter(([, val]) => val.ownerId === player.id) : [];
+        if (entries.length === 0) {
+          ownedEl.innerHTML = `<div class="text-xs text-slate-500 text-center py-5">Belum ada properti yang dimiliki.</div>`;
+        } else {
+          entries.forEach(([tileIdStr, propData]) => {
+            const tId = Number(tileIdStr);
+            const t = Game.TILES[tId];
+            if (!t) return;
+            const isOnThisTile = player.position === tId;
+            const has4Houses = (propData.houses || 0) >= 4;
+            const hasHotel = Boolean(propData.hotel);
+            const buildCost = has4Houses ? Game.HOTEL_COST : Game.HOUSE_COST;
+            const canBuild = isMyTurn && t.type === "property" && isOnThisTile && !alreadyBuiltThisLap && !hasHotel && player.money >= buildCost;
+            const sellValue = Game.getAssetBankBuybackValue(t, propData);
+
+            const row = document.createElement("div");
+            row.className = "p-2.5 rounded-xl bg-slate-950/90 border border-slate-800 flex items-center justify-between gap-2";
+            row.innerHTML = `
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-white truncate">${t.name} ${isOnThisTile ? '<span class="text-[9px] text-emerald-400">(Di sini)</span>' : ""}</div>
+                <div class="text-[10px] text-slate-400">Sewa: ${Game.formatRupiah(Game.getTileRent(t, propData))} • ${Game.formatBuildingLabel(propData)}</div>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                ${t.type === "property" ? `<button type="button" onclick="sendAction('BUILD_HOUSE', { tileId: ${tId} })" ${!canBuild ? "disabled" : ""} class="px-2.5 py-1.5 rounded-lg text-[10px] font-black bg-emerald-500 hover:bg-emerald-400 disabled:opacity-25 disabled:grayscale text-slate-950 transition">${hasHotel ? "MAX" : has4Houses ? "+ Hotel" : "+ Rumah"}</button>` : ""}
+                <button type="button" onclick="sendAction('SELL_ASSET', { tileId: ${tId} })" ${!isMyTurn ? "disabled" : ""} class="px-2.5 py-1.5 rounded-lg text-[10px] font-black bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/50 disabled:opacity-25 text-amber-200 transition">Jual ${Math.round(sellValue / 1000)}k</button>
+              </div>
+            `;
+            ownedEl.appendChild(row);
+          });
+        }
+      }
+    }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      document.getElementById("room-input").value = roomCode;
+      renderPad();
+      renderPttUi();
+      if (urlParams.get("autoconnect") === "1") connectRelay();
+    });
+
+    function decoratePadBoardOwnership(gridEl, state) {
+      if (!gridEl || !state || !Array.isArray(Game.TILES)) return;
+      const cells = gridEl.querySelectorAll(".tile-cell");
+      cells.forEach((cell, idx) => {
+        const tile = Game.TILES[idx];
+        if (!tile) return;
+        const prop = state.ownership && state.ownership[tile.id];
+        if (!prop) return;
+        const owner = state.players && state.players[prop.ownerId];
+        if (!owner) return;
+
+        cell.style.borderColor = owner.colorHex;
+        cell.style.boxShadow = `inset 0 0 0 1.5px ${owner.colorHex}`;
+        cell.style.background = `linear-gradient(180deg, ${owner.colorHex}26 0%, #ffffff 65%)`;
+
+        const foot = cell.querySelector("div:nth-child(3)");
+        if (foot) {
+          foot.style.backgroundColor = owner.colorHex;
+          foot.style.height = "6px";
+        }
+
+        const badge = document.createElement("span");
+        badge.className = "owner-badge";
+        badge.style.backgroundColor = owner.colorHex;
+        badge.textContent = `P${Number(prop.ownerId) + 1}`;
+        cell.appendChild(badge);
+      });
+    }
+  </script>
+</body>
+</html>
